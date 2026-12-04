@@ -1,0 +1,15 @@
+{
+  "name": "centauri-remote-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fernsteuerungs-Server für den Elegoo Centauri Carbon (SDCP) – erreichbar über Tailscale",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

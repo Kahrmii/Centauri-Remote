@@ -1,0 +1,13 @@
+server/config.json
+server/node_modules/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.apk
+server/logs/
+server/tmp/
+dist/
+android/.kotlin/
+*.log
