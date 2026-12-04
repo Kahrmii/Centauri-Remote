@@ -5,7 +5,7 @@ import { buildStartPrint, checkGcodeName, parseCanvas, parseFileDetail } from ".
 
 const rejects = (fn, status) => assert.throws(fn, (e) => e instanceof ControlError && e.status === status);
 
-const files = [{ name: "benchy.gcode", isFolder: false }, { name: "zwei.gcode", isFolder: false }];
+const files = [{ name: "benchy.gcode", isFolder: false }, { name: "two.gcode", isFolder: false }];
 const idle = { state: "idle", canvasConnected: false };
 const idleCanvas = { state: "idle", canvasConnected: true };
 
@@ -23,20 +23,20 @@ const canvas = parseCanvas({
   }],
 });
 
-const twoColors = parseFileDetail("zwei.gcode", {
+const twoColors = parseFileDetail("two.gcode", {
   Ack: 0,
-  FileInfo: { Thumbnail: "/local/.thumb/zwei.png", EstTime: 1454, EstWeight: 12.5, TotalLayers: 80, ColorNum: 2,
+  FileInfo: { Thumbnail: "/local/.thumb/two.png", EstTime: 1454, EstWeight: 12.5, TotalLayers: 80, ColorNum: 2,
     ColorMapping: [{ color: "#FF0000", type: "PLA" }, { color: "#000000", type: "PLA" }] },
 });
 
-test("Dateinamen: nur einfache .gcode-Namen", () => {
+test("File names: plain .gcode names only", () => {
   assert.equal(checkGcodeName("ECC_0.4_Teil PLA _0.2_1h.gcode"), "ECC_0.4_Teil PLA _0.2_1h.gcode");
   for (const bad of ["../x.gcode", "a/b.gcode", "a\\b.gcode", "x.stl", "", ".gcode", null, "a\n.gcode"]) {
     rejects(() => checkGcodeName(bad), 400);
   }
 });
 
-test("Canvas-Antwort wird wie in der Weboberfläche gelesen", () => {
+test("Canvas reply is read like in the web interface", () => {
   assert.equal(canvas.trays.length, 3);
   assert.deepEqual(canvas.trays[0], {
     trayId: 0, label: "A1", color: "#FFFFFF", type: "PLA", name: "PLA Basic", brand: "ELEGOO", loaded: true, status: 1,
@@ -45,7 +45,7 @@ test("Canvas-Antwort wird wie in der Weboberfläche gelesen", () => {
   assert.equal(canvas.trays[2].brand, null);
 });
 
-test("Dateidetails: Zeit in Sekunden oder Millisekunden", () => {
+test("File details: time in seconds or milliseconds", () => {
   assert.equal(twoColors.estTimeSec, 1454);
   assert.equal(twoColors.colors.length, 2);
   assert.equal(twoColors.colors[0].color, "#FF0000");
@@ -53,7 +53,7 @@ test("Dateidetails: Zeit in Sekunden oder Millisekunden", () => {
   rejects(() => parseFileDetail("x.gcode", { Ack: 1 }), 404);
 });
 
-test("Einfarbiger Start ohne Canvas – Felder wie in der Weboberfläche", () => {
+test("Single-color start without Canvas – fields as in the web interface", () => {
   const { cmd, data } = buildStartPrint(
     { name: "benchy.gcode", confirm: "start", bedLeveling: true, plate: "smooth", timelapse: false },
     { status: idle, files },
@@ -69,33 +69,33 @@ test("Einfarbiger Start ohne Canvas – Felder wie in der Weboberfläche", () =>
   });
 });
 
-test("Start nur im Leerlauf, mit Bestätigung und für vorhandene Dateien", () => {
+test("Start only while idle, with confirmation and for existing files", () => {
   const ok = { name: "benchy.gcode", confirm: "start" };
   rejects(() => buildStartPrint(ok, { status: { state: "printing" }, files }), 409);
   rejects(() => buildStartPrint(ok, { status: { state: "paused" }, files }), 409);
   rejects(() => buildStartPrint(ok, { status: null, files }), 503);
   rejects(() => buildStartPrint({ name: "benchy.gcode" }, { status: idle, files }), 400);
-  rejects(() => buildStartPrint({ ...ok, name: "fehlt.gcode" }, { status: idle, files }), 404);
-  rejects(() => buildStartPrint({ ...ok, plate: "glas" }, { status: idle, files }), 400);
-  rejects(() => buildStartPrint({ ...ok, timelapse: "ja" }, { status: idle, files }), 400);
-  // Nach einem fertigen oder abgebrochenen Druck ist der Drucker ebenfalls frei.
+  rejects(() => buildStartPrint({ ...ok, name: "missing.gcode" }, { status: idle, files }), 404);
+  rejects(() => buildStartPrint({ ...ok, plate: "glass" }, { status: idle, files }), 400);
+  rejects(() => buildStartPrint({ ...ok, timelapse: "yes" }, { status: idle, files }), 400);
+  // After a finished or stopped print the printer is free as well.
   assert.equal(buildStartPrint(ok, { status: { state: "complete" }, files }).cmd, 128);
 });
 
-test("Mit Canvas: jede Farbe braucht ein gefülltes Fach", () => {
+test("With Canvas: every color needs a loaded tray", () => {
   const ctx = { status: idleCanvas, files, detail: twoColors, canvas };
-  const body = { name: "zwei.gcode", confirm: "start" };
+  const body = { name: "two.gcode", confirm: "start" };
   const { data } = buildStartPrint({ ...body, slots: [1, 0], timelapse: true }, ctx);
   assert.deepEqual(data.slot_map, [{ t: 0, canvas_id: 0, tray_id: 1 }, { t: 1, canvas_id: 0, tray_id: 0 }]);
   assert.equal(data.Tlp_Switch, 1);
   assert.equal(data.PrintPlatformType, 0);
 
-  rejects(() => buildStartPrint({ ...body, slots: [0] }, ctx), 400); // zu wenige
-  rejects(() => buildStartPrint({ ...body, slots: [0, 7] }, ctx), 400); // unbekanntes Fach
-  rejects(() => buildStartPrint({ ...body, slots: [0, 2] }, ctx), 409); // leeres Fach
+  rejects(() => buildStartPrint({ ...body, slots: [0] }, ctx), 400); // too few
+  rejects(() => buildStartPrint({ ...body, slots: [0, 7] }, ctx), 400); // unknown tray
+  rejects(() => buildStartPrint({ ...body, slots: [0, 2] }, ctx), 409); // empty tray
   rejects(() => buildStartPrint({ ...body, slots: [0, 1] }, { ...ctx, canvas: null }), 409);
 });
 
-test("Ohne Canvas keine Fachzuordnung", () => {
+test("No tray mapping without Canvas", () => {
   rejects(() => buildStartPrint({ name: "benchy.gcode", confirm: "start", slots: [0] }, { status: idle, files }), 409);
 });

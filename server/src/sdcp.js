@@ -4,17 +4,17 @@ import { discoverPrinters } from "./discovery.js";
 import { normalizeStatus } from "./status.js";
 
 /**
- * Nur diese Befehle dürfen an den Drucker gehen. Unbekannte oder falsch geformte SDCP-Befehle
- * können den Druckerdienst abstürzen lassen – und damit einen laufenden Druck abbrechen.
+ * Only these commands may be sent to the printer. Unknown or malformed SDCP commands
+ * can crash the printer service – and with it abort a running print.
  */
 export const READ_ONLY_COMMANDS = new Set([
-  0, // Status anfordern
-  1, // Attribute anfordern
-  258, // Dateiliste
-  320, // Verlaufs-IDs
-  321, // Verlaufsdetails
-  260, // Dateidetails (Vorschaubild, Farben) – nutzt auch Elegoos Weboberfläche
-  324, // Canvas-Fächer – nutzt auch Elegoos Weboberfläche
+  0, // request status
+  1, // request attributes
+  258, // file list
+  320, // history IDs
+  321, // history details
+  260, // file details (thumbnail, colors) – also used by Elegoo's web interface
+  324, // Canvas trays – also used by Elegoo's web interface
 ]);
 
 const PING_INTERVAL_MS = 20_000;
@@ -24,10 +24,10 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const newId = () => randomUUID().replaceAll("-", "");
 
 /**
- * Hält eine dauerhafte WebSocket-Verbindung zum Drucker, verbindet sich bei Abbrüchen neu
- * und stellt den zuletzt gemeldeten Status bereit.
+ * Keeps a persistent WebSocket connection to the printer, reconnects when it drops
+ * and provides the most recently reported status.
  *
- * Events: "status" (normalisiert), "attributes", "connection" (bool)
+ * Events: "status" (normalized), "attributes", "connection" (bool)
  */
 export class SdcpClient extends EventEmitter {
   constructor({ printerIp = "", lanInterfaceIp = "" } = {}) {
@@ -84,7 +84,7 @@ export class SdcpClient extends EventEmitter {
     const printers = await discoverPrinters({ interfaceIp: this.lanInterfaceIp });
     if (printers.length > 0) {
       const p = printers[0];
-      if (p.MainboardIP !== this.ip) console.log(`[sdcp] Drucker gefunden: ${p.Name ?? "?"} @ ${p.MainboardIP}`);
+      if (p.MainboardIP !== this.ip) console.log(`[sdcp] Printer found: ${p.Name ?? "?"} @ ${p.MainboardIP}`);
       this.ip = p.MainboardIP;
       this.mainboardId = p.MainboardID ?? "";
     }
@@ -95,10 +95,10 @@ export class SdcpClient extends EventEmitter {
     try {
       await this.#resolvePrinter();
     } catch (err) {
-      console.warn("[sdcp] Discovery fehlgeschlagen:", err.message);
+      console.warn("[sdcp] Discovery failed:", err.message);
     }
     if (!this.ip) {
-      console.warn("[sdcp] Kein Drucker gefunden – neuer Versuch folgt.");
+      console.warn("[sdcp] No printer found – retrying.");
       return this.#scheduleReconnect();
     }
 
@@ -106,7 +106,7 @@ export class SdcpClient extends EventEmitter {
     this.ws = ws;
 
     ws.addEventListener("open", () => {
-      console.log(`[sdcp] Verbunden mit ${this.ip}`);
+      console.log(`[sdcp] Connected to ${this.ip}`);
       this.reconnectDelay = 1000;
       this.#setConnected(true);
       this.request(1).catch(() => {});
@@ -116,7 +116,7 @@ export class SdcpClient extends EventEmitter {
     ws.addEventListener("close", () => {
       if (this.ws !== ws) return;
       this.#setConnected(false);
-      this.#rejectAll(new Error("Verbindung zum Drucker getrennt"));
+      this.#rejectAll(new Error("Connection to the printer closed"));
       this.#scheduleReconnect();
     });
     ws.addEventListener("error", () => { /* "close" folgt */ });
@@ -132,7 +132,7 @@ export class SdcpClient extends EventEmitter {
   #setConnected(value) {
     if (this.connected === value) return;
     this.connected = value;
-    if (!value) console.warn("[sdcp] Verbindung zum Drucker verloren");
+    if (!value) console.warn("[sdcp] Lost connection to the printer");
     this.emit("connection", value);
   }
 
@@ -177,11 +177,11 @@ export class SdcpClient extends EventEmitter {
     this.pending.clear();
   }
 
-  /** Schickt einen freigegebenen SDCP-Befehl und wartet auf die Antwort (Data.Data). */
+  /** Sends an allowed SDCP command and waits for the reply (Data.Data). */
   request(cmd, data = {}, { allowed = READ_ONLY_COMMANDS } = {}) {
-    if (!allowed.has(cmd)) return Promise.reject(new Error(`SDCP-Befehl ${cmd} ist nicht freigegeben`));
+    if (!allowed.has(cmd)) return Promise.reject(new Error(`SDCP command ${cmd} is not allowed`));
     if (!this.connected || this.ws?.readyState !== WebSocket.OPEN) {
-      return Promise.reject(new Error("Drucker nicht verbunden"));
+      return Promise.reject(new Error("Printer not connected"));
     }
     const requestId = newId();
     const frame = {
@@ -199,7 +199,7 @@ export class SdcpClient extends EventEmitter {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(requestId);
-        reject(new Error(`Keine Antwort auf Befehl ${cmd}`));
+        reject(new Error(`No reply to command ${cmd}`));
       }, REQUEST_TIMEOUT_MS);
       this.pending.set(requestId, { resolve, reject, timer });
       this.ws.send(JSON.stringify(frame));

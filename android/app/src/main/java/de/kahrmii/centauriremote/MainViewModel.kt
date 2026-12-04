@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** Dateilisten für den Bereich „Dateien“. */
+/** File lists for the "Files" tab. */
 data class FilesState(
     val loading: Boolean = false,
     val printerFiles: List<PrinterFile> = emptyList(),
@@ -49,7 +49,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SettingsStore(app)
 
     private val _settings = MutableStateFlow<ServerSettings?>(null)
-    /** null = noch nicht geladen. */
+    /** null = not loaded yet. */
     val settings: StateFlow<ServerSettings?> = _settings.asStateFlow()
 
     private val _snapshot = MutableStateFlow<Snapshot?>(null)
@@ -59,7 +59,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val link: StateFlow<LinkState> = _link.asStateFlow()
 
     private val _busyAction = MutableStateFlow<String?>(null)
-    /** Gerade laufender Steuerbefehl (Knöpfe sind solange gesperrt). */
+    /** Control command currently running (buttons are disabled meanwhile). */
     val busyAction: StateFlow<String?> = _busyAction.asStateFlow()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -69,7 +69,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val files: StateFlow<FilesState> = _files.asStateFlow()
 
     private val _phoneUpload = MutableStateFlow<Pair<String, Float>?>(null)
-    /** Upload vom Handy zum Server: Dateiname und Anteil 0..1 (danach übernimmt Snapshot.transfer). */
+    /** Upload from the phone to the server: file name and fraction 0..1 (then Snapshot.transfer takes over). */
     val phoneUpload: StateFlow<Pair<String, Float>?> = _phoneUpload.asStateFlow()
 
     private var streamJob: Job? = null
@@ -84,7 +84,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Live-Status nur abonnieren, solange die App sichtbar ist (spart Akku und Daten). */
+    /** Subscribe to the live status only while the app is visible (saves battery and data). */
     fun setForeground(visible: Boolean) {
         foreground = visible
         restartStream()
@@ -116,7 +116,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Schickt einen Steuerbefehl; Erfolg oder Fehler erscheinen als kurze Meldung. */
+    /** Sends a control command; success or failure shows up as a short message. */
     fun control(action: String, body: JSONObject = JSONObject(), successMessage: String) {
         val current = api ?: return
         if (_busyAction.value != null) return
@@ -136,20 +136,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun onTransferChange(before: Transfer?, after: Transfer?) {
-        // Nur melden, wenn wir diese Übertragung laufen gesehen haben (nicht beim App-Start).
+        // Only report if we saw this transfer running (not on app start).
         if (after == null || before == null || before.id != after.id) return
         if (before.running && !after.running) {
             when (after.phase) {
                 "done" -> {
-                    _messages.tryEmit("„${after.name}“ liegt jetzt auf dem Drucker")
+                    _messages.tryEmit("\"${after.name}\" is now on the printer")
                     refreshFiles()
                 }
-                "error" -> _messages.tryEmit("Übertragung fehlgeschlagen: ${after.error ?: "unbekannter Fehler"}")
+                "error" -> _messages.tryEmit("Transfer failed: ${after.error ?: "unknown error"}")
             }
         }
     }
 
-    /** Kurze Meldung unten im Bildschirm. */
+    /** Short message at the bottom of the screen. */
     fun notify(message: String) {
         _messages.tryEmit(message)
     }
@@ -176,7 +176,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 current.sendPcFile(name)
-                _messages.emit("„$name“ wird an den Drucker geschickt")
+                _messages.emit("Sending \"$name\" to the printer")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -185,7 +185,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Datei vom Handy (Android-Dateiauswahl) über den Server an den Drucker schicken. */
+    /** Send a file from the phone (Android file picker) to the printer via the server. */
     fun uploadFromPhone(uri: Uri) {
         val current = api ?: return
         if (_phoneUpload.value != null) return
@@ -196,14 +196,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
                         if (!c.moveToFirst()) null else c.getString(0) to c.getLong(1)
                     }
-                } ?: throw IllegalStateException("Datei nicht lesbar")
-                if (!name.endsWith(".gcode", ignoreCase = true)) throw IllegalStateException("Nur .gcode-Dateien können gedruckt werden")
-                if (size <= 0) throw IllegalStateException("Datei ist leer")
+                } ?: throw IllegalStateException("File not readable")
+                if (!name.endsWith(".gcode", ignoreCase = true)) throw IllegalStateException("Only .gcode files can be printed")
+                if (size <= 0) throw IllegalStateException("File is empty")
                 _phoneUpload.value = name to 0f
-                current.uploadFile(name, size, { resolver.openInputStream(uri) ?: throw IllegalStateException("Datei nicht lesbar") }) { p ->
+                current.uploadFile(name, size, { resolver.openInputStream(uri) ?: throw IllegalStateException("File not readable") }) { p ->
                     _phoneUpload.value = name to p
                 }
-                _messages.emit("Hochgeladen – „$name“ geht jetzt an den Drucker")
+                _messages.emit("Uploaded – \"$name\" is now going to the printer")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -214,9 +214,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Details und (bei Canvas) Fächer für den Startdialog. */
+    /** Details and (with Canvas) trays for the start dialog. */
     suspend fun loadStartInfo(name: String, withCanvas: Boolean): Result<Pair<FileDetail, CanvasStatus?>> {
-        val current = api ?: return Result.failure(IllegalStateException("Nicht verbunden"))
+        val current = api ?: return Result.failure(IllegalStateException("Not connected"))
         return try {
             val detail = current.fileDetail(name)
             val canvas = if (withCanvas) current.canvas() else null
@@ -228,9 +228,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Startet den Druck; liefert null bei Erfolg, sonst die Fehlermeldung. */
+    /** Starts the print; returns null on success, otherwise the error message. */
     suspend fun startPrint(name: String, slots: List<Int>?, bedLeveling: Boolean, plate: String, timelapse: Boolean): String? {
-        val current = api ?: return "Nicht verbunden"
+        val current = api ?: return "Not connected"
         val body = JSONObject()
             .put("name", name)
             .put("bedLeveling", bedLeveling)
@@ -239,7 +239,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (slots != null) body.put("slots", JSONArray(slots))
         return try {
             current.startPrint(body)
-            _messages.emit("Druck „${name.removeSuffix(".gcode")}“ startet")
+            _messages.emit("Print \"${name.removeSuffix(".gcode")}\" is starting")
             null
         } catch (e: CancellationException) {
             throw e
@@ -248,7 +248,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Prüft die Verbindung und speichert die Einstellungen nur bei Erfolg. Liefert eine Fehlermeldung oder null. */
+    /** Tests the connection and saves the settings only if it works. Returns an error message or null. */
     suspend fun testAndSave(url: String, token: String): String? {
         val candidate = ServerSettings(SettingsStore.normalizeUrl(url), token.trim())
         return try {
@@ -264,9 +264,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun describe(e: Exception): String = when (e) {
-        is java.net.UnknownHostException -> "Server nicht gefunden – ist Tailscale an?"
-        is java.net.ConnectException -> "Server nicht erreichbar – läuft er auf dem PC?"
-        is java.net.SocketTimeoutException -> "Zeitüberschreitung – ist Tailscale an?"
+        is java.net.UnknownHostException -> "Server not found – is Tailscale on?"
+        is java.net.ConnectException -> "Server not reachable – is it running on the PC?"
+        is java.net.SocketTimeoutException -> "Timed out – is Tailscale on?"
         else -> e.message ?: e.javaClass.simpleName
     }
 }

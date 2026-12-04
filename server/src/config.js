@@ -9,16 +9,16 @@ export const CONFIG_PATH = process.env.CENTAURI_CONFIG ?? join(ROOT, "config.jso
 
 const DEFAULTS = {
   port: 8790,
-  // Leer = Drucker per UDP-Discovery im LAN suchen.
+  // Empty = find the printer via UDP discovery on the LAN.
   printerIp: "",
-  // Lokale LAN-Adresse, über die der Broadcast rausgeht (leer = automatisch).
+  // Local LAN address the discovery broadcast is sent from (empty = automatic).
   lanInterfaceIp: "",
-  // Erlaubte Client-Netze. Standard: nur Tailscale (100.64.0.0/10) und dieser PC selbst.
+  // Allowed client networks. Default: Tailscale only (100.64.0.0/10) and this PC itself.
   allowedNetworks: ["100.64.0.0/10", "127.0.0.0/8", "::1/128"],
   token: "",
-  // PC-Ordner mit G-Code-Dateien, die die App an den Drucker schicken kann (z. B. Slicer-Export).
-  gcodeFolder: join(homedir(), "Documents", "Centauri-Druckdateien"),
-  // Größte Datei, die die App hochladen darf.
+  // PC folder with G-code files the app can send to the printer (e.g. slicer export).
+  gcodeFolder: join(homedir(), "Documents", "Centauri-Prints"),
+  // Largest file the app may upload.
   maxUploadMb: 512,
 };
 
@@ -32,7 +32,7 @@ export function loadConfig() {
   if (!config.token) {
     config.token = randomBytes(24).toString("base64url");
     writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2) + "\n");
-    console.log(`[config] Neues Zugriffs-Token erzeugt und in ${CONFIG_PATH} gespeichert.`);
+    console.log(`[config] Generated a new access token and saved it to ${CONFIG_PATH}.`);
   }
   return config;
 }

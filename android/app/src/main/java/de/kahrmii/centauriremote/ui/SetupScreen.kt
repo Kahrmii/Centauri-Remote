@@ -55,17 +55,17 @@ fun SetupScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Server verbinden", style = MaterialTheme.typography.headlineMedium)
+        Text("Connect to server", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Gib die Tailscale-Adresse deines PCs und das Token aus der Datei server/config.json ein. " +
-                "Auf dem Handy muss Tailscale eingeschaltet sein.",
+            "Enter your PC's Tailscale address and the token from server/config.json. " +
+                "Tailscale must be switched on on the phone.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
-            label = { Text("Server-Adresse") },
+            label = { Text("Server address") },
             placeholder = { Text("http://100.x.y.z:8790") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -92,8 +92,8 @@ fun SetupScreen(
                         busy = false
                     }
                 },
-            ) { Text("Verbinden") }
-            if (canCancel) TextButton(onClick = onCancel, enabled = !busy) { Text("Abbrechen") }
+            ) { Text("Connect") }
+            if (canCancel) TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") }
             Spacer(Modifier.weight(1f))
             if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
         }

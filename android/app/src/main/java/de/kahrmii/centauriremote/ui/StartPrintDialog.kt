@@ -60,9 +60,9 @@ import de.kahrmii.centauriremote.data.Tray
 import de.kahrmii.centauriremote.data.suggestTray
 import kotlinx.coroutines.launch
 
-private val PLATES = listOf("textured" to "Strukturiert", "smooth" to "Glatt")
+private val PLATES = listOf("textured" to "Textured", "smooth" to "Smooth")
 
-/** Druck starten: Vorschau, Farbzuordnung zu den Canvas-Fächern, Optionen, Bestätigung. */
+/** Start a print: preview, color mapping to the Canvas trays, options, confirmation. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StartPrintDialog(viewModel: MainViewModel, api: PrinterApi?, name: String, canvasConnected: Boolean, onDismiss: () -> Unit) {
@@ -85,7 +85,7 @@ fun StartPrintDialog(viewModel: MainViewModel, api: PrinterApi?, name: String, c
                 detail = d
                 canvas = c
                 slots.clear()
-                // Vorschlag: je Farbe das Fach mit der ähnlichsten Farbe.
+                // Suggestion: for each color the tray with the most similar color.
                 if (c != null) d.colors.forEach { color -> slots.add(suggestTray(color.color, c.trays)?.trayId) }
             }
             .onFailure { loadError = it.message }
@@ -98,9 +98,9 @@ fun StartPrintDialog(viewModel: MainViewModel, api: PrinterApi?, name: String, c
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Druck starten") },
+                    title = { Text("Start print") },
                     navigationIcon = {
-                        IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Schließen") }
+                        IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Close") }
                     },
                 )
             },
@@ -122,34 +122,34 @@ fun StartPrintDialog(viewModel: MainViewModel, api: PrinterApi?, name: String, c
                     d == null -> Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(12.dp))
-                        Text("Lade Dateidetails …")
+                        Text("Loading file details …")
                     }
                     else -> {
                         Text(
                             listOfNotNull(
-                                d.estTimeSec?.let { "ca. ${formatDuration(it)}" },
-                                d.estWeightG?.let { String.format(java.util.Locale.GERMAN, "%.1f g", it) },
-                                d.totalLayers?.let { "$it Schichten" },
+                                d.estTimeSec?.let { "approx. ${formatDuration(it)}" },
+                                d.estWeightG?.let { String.format(java.util.Locale.US, "%.1f g", it) },
+                                d.totalLayers?.let { "$it layers" },
                             ).joinToString(" · "),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         val c = canvas
                         if (useCanvas && c != null && d.colors.isNotEmpty()) {
                             HorizontalDivider()
-                            Text("Farben den Canvas-Fächern zuordnen", style = MaterialTheme.typography.titleSmall)
+                            Text("Assign colors to Canvas trays", style = MaterialTheme.typography.titleSmall)
                             d.colors.forEachIndexed { i, color ->
                                 ColorMappingRow(color, c.trays, slots.getOrNull(i)) { slots[i] = it }
                             }
                         } else if (canvasConnected && !useCanvas) {
-                            Text("Canvas-Fächer konnten nicht gelesen werden.", color = MaterialTheme.colorScheme.error)
+                            Text("Could not read the Canvas trays.", color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
 
                 HorizontalDivider()
-                OptionSwitch("Bett vorher nivellieren", bedLeveling) { bedLeveling = it }
+                OptionSwitch("Level the bed first", bedLeveling) { bedLeveling = it }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Druckplatte", style = MaterialTheme.typography.bodyLarge)
+                    Text("Build plate", style = MaterialTheme.typography.bodyLarge)
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         PLATES.forEachIndexed { i, (key, label) ->
                             SegmentedButton(
@@ -161,7 +161,7 @@ fun StartPrintDialog(viewModel: MainViewModel, api: PrinterApi?, name: String, c
                         }
                     }
                 }
-                OptionSwitch("Zeitraffer aufnehmen", timelapse) { timelapse = it }
+                OptionSwitch("Record timelapse", timelapse) { timelapse = it }
 
                 startError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
@@ -172,7 +172,7 @@ fun StartPrintDialog(viewModel: MainViewModel, api: PrinterApi?, name: String, c
                     if (starting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     else Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Druck starten")
+                    Text("Start print")
                 }
             }
         }
@@ -181,8 +181,8 @@ fun StartPrintDialog(viewModel: MainViewModel, api: PrinterApi?, name: String, c
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
-            title = { Text("Jetzt drucken?") },
-            text = { Text("„${prettyFilename(name)}“ startet sofort. Ist die Druckplatte frei?") },
+            title = { Text("Print now?") },
+            text = { Text("\"${prettyFilename(name)}\" starts right away. Is the build plate clear?") },
             confirmButton = {
                 Button(onClick = {
                     confirming = false
@@ -199,9 +199,9 @@ fun StartPrintDialog(viewModel: MainViewModel, api: PrinterApi?, name: String, c
                         starting = false
                         if (error == null) onDismiss() else startError = error
                     }
-                }) { Text("Starten") }
+                }) { Text("Start") }
             },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Abbrechen") } },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
         )
     }
 }
@@ -221,7 +221,7 @@ private fun ColorMappingRow(color: FileColor, trays: List<Tray>, selected: Int?,
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         ColorSwatch(color.color, Modifier.size(28.dp))
         Text(
-            "Farbe ${color.index + 1}" + (color.type?.let { " · $it" } ?: ""),
+            "Color ${color.index + 1}" + (color.type?.let { " · $it" } ?: ""),
             modifier = Modifier.padding(start = 12.dp).weight(1f),
         )
         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -232,7 +232,7 @@ private fun ColorMappingRow(color: FileColor, trays: List<Tray>, selected: Int?,
                     Spacer(Modifier.width(8.dp))
                     Text(tray.label)
                 } else {
-                    Text("Fach wählen", color = MaterialTheme.colorScheme.error)
+                    Text("Pick tray", color = MaterialTheme.colorScheme.error)
                 }
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -243,7 +243,7 @@ private fun ColorMappingRow(color: FileColor, trays: List<Tray>, selected: Int?,
                         text = {
                             Text(
                                 if (t.loaded) "${t.label} · ${listOfNotNull(t.type, t.name).distinct().joinToString(" ")}".trimEnd(' ', '·')
-                                else "${t.label} · leer",
+                                else "${t.label} · empty",
                             )
                         },
                         onClick = {

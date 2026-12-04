@@ -86,10 +86,10 @@ fun FilesScreen(viewModel: MainViewModel, api: PrinterApi?) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Dateien") },
+                title = { Text("Files") },
                 actions = {
                     IconButton(onClick = viewModel::refreshFiles, enabled = !files.loading) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Aktualisieren")
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
                     }
                 },
             )
@@ -98,13 +98,13 @@ fun FilesScreen(viewModel: MainViewModel, api: PrinterApi?) {
             ExtendedFloatingActionButton(
                 onClick = {
                     when {
-                        transferBusy -> viewModel.notify("Es läuft schon eine Übertragung")
+                        transferBusy -> viewModel.notify("A transfer is already running")
                         !canUpload -> viewModel.notify(NOT_IDLE_UPLOAD)
                         else -> picker.launch(arrayOf("*/*"))
                     }
                 },
                 icon = { Icon(Icons.Filled.Upload, contentDescription = null) },
-                text = { Text("Vom Handy") },
+                text = { Text("From phone") },
             )
         },
     ) { padding ->
@@ -116,27 +116,27 @@ fun FilesScreen(viewModel: MainViewModel, api: PrinterApi?) {
             item { TransferCard(phoneUpload, transfer) }
             if (files.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
 
-            item { SectionTitle("Auf dem Drucker", if (idle) "Antippen zum Starten" else "Starten geht nur, wenn der Drucker frei ist") }
+            item { SectionTitle("On the printer", if (idle) "Tap to start" else "Prints can only be started while the printer is free") }
             files.printerError?.let { item { ErrorText(it) } }
             if (files.printerFiles.isEmpty() && files.printerError == null && !files.loading) {
-                item { EmptyText("Keine Dateien auf dem Drucker") }
+                item { EmptyText("No files on the printer") }
             }
             items(files.printerFiles, key = { "p:" + it.name }) { file ->
                 PrinterFileRow(
                     api = api,
                     file = file,
-                    // Vorschaubilder kommen über Cmd 260 – noch unerprobt, also nur im Leerlauf.
+                    // Thumbnails come via Cmd 260 – not tested yet, so only while idle.
                     showThumbnail = snap?.canUse("fileDetail") == true,
                     onClick = {
-                        if (idle) startName = file.name else viewModel.notify("Starten geht nur, wenn der Drucker frei ist")
+                        if (idle) startName = file.name else viewModel.notify("Prints can only be started while the printer is free")
                     },
                 )
             }
 
-            item { SectionTitle("Auf dem PC", files.pcFolder ?: "") }
+            item { SectionTitle("On the PC", files.pcFolder ?: "") }
             files.pcError?.let { item { ErrorText(it) } }
             if (files.pcFiles.isEmpty() && files.pcError == null && !files.loading) {
-                item { EmptyText("Keine .gcode-Dateien im Ordner. Im Slicer „G-Code exportieren“ und hier ablegen.") }
+                item { EmptyText("No .gcode files in the folder. Use \"Export G-code\" in the slicer and save it here.") }
             }
             items(files.pcFiles, key = { "pc:" + it.name }) { file ->
                 PcFileRow(api, file) { sendName = file.name }
@@ -168,7 +168,7 @@ fun FilesScreen(viewModel: MainViewModel, api: PrinterApi?) {
 }
 
 private const val NOT_IDLE_UPLOAD =
-    "Hochladen ist auf deinem Drucker noch nicht erprobt und daher nur erlaubt, wenn er frei ist"
+    "Uploading has not been tested on your printer yet and is therefore only allowed while it is free"
 
 @Composable
 private fun SectionTitle(title: String, subtitle: String) {
@@ -191,8 +191,8 @@ private fun ErrorText(text: String) =
 @Composable
 private fun TransferCard(phoneUpload: Pair<String, Float>?, transfer: Transfer?) {
     val (label, fraction) = when {
-        phoneUpload != null -> "Lade „${prettyFilename(phoneUpload.first)}“ zum PC hoch …" to phoneUpload.second
-        transfer?.running == true -> "„${prettyFilename(transfer.name)}“ geht an den Drucker …" to transfer.fraction
+        phoneUpload != null -> "Uploading \"${prettyFilename(phoneUpload.first)}\" to the PC …" to phoneUpload.second
+        transfer?.running == true -> "Sending \"${prettyFilename(transfer.name)}\" to the printer …" to transfer.fraction
         else -> return
     }
     Card(Modifier.fillMaxWidth()) {
@@ -222,7 +222,7 @@ private fun PrinterFileRow(api: PrinterApi?, file: PrinterFile, showThumbnail: B
     val parts = listOfNotNull(
         file.createdAt?.takeIf { it > 0 }?.let(::formatDate),
         file.sizeBytes?.let(::formatSize),
-        file.totalLayers?.takeIf { it > 0 }?.let { "$it Schichten" },
+        file.totalLayers?.takeIf { it > 0 }?.let { "$it layers" },
     )
     FileRow(
         api = api,
@@ -249,29 +249,29 @@ private fun SendPcFileDialog(api: PrinterApi?, name: String, enabled: Boolean, o
     val info by produceState<PcFileInfo?>(null, api, name) { value = runCatching { api?.pcInfo(name) }.getOrNull() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("An den Drucker senden?") },
+        title = { Text("Send to printer?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 RemoteImage(api, "/api/pcfiles/thumbnail?name=${enc(name)}", Modifier.fillMaxWidth().height(160.dp))
                 Text(prettyFilename(name), style = MaterialTheme.typography.titleSmall)
                 info?.let { i ->
-                    i.estTimeSec?.let { Text("Druckzeit laut Slicer: ${formatDuration(it)}") }
+                    i.estTimeSec?.let { Text("Print time (slicer): ${formatDuration(it)}") }
                     if (i.colors.isNotEmpty()) ColorDots(i.colors)
                 }
                 Text(
-                    if (enabled) "Danach liegt die Datei auf dem Drucker und kann dort gestartet werden."
+                    if (enabled) "The file will then be on the printer and can be started from there."
                     else NOT_IDLE_UPLOAD,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
-        confirmButton = { Button(onClick = onSend, enabled = enabled) { Text("Senden") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { Button(onClick = onSend, enabled = enabled) { Text("Send") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
-/** Farbpunkte mit Materialangabe (Filamente aus dem Slicer). */
+/** Color dots with material (filaments from the slicer). */
 @Composable
 fun ColorDots(colors: List<FileColor>) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -292,10 +292,10 @@ fun ColorSwatch(hex: String?, modifier: Modifier = Modifier) {
     ) { if (hex == null) Spacer(Modifier) }
 }
 
-private val DATE = DateTimeFormatter.ofPattern("dd.MM. HH:mm", Locale.GERMAN)
+private val DATE = DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.ENGLISH)
 fun formatDate(epochSec: Long): String = DATE.format(Instant.ofEpochSecond(epochSec).atZone(ZoneId.systemDefault()))
 
 fun formatSize(bytes: Long): String = when {
-    bytes >= 1024 * 1024 -> String.format(Locale.GERMAN, "%.1f MB", bytes / 1024.0 / 1024.0)
-    else -> String.format(Locale.GERMAN, "%.0f KB", bytes / 1024.0)
+    bytes >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
+    else -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
 }

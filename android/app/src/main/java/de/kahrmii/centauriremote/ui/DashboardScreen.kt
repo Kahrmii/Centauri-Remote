@@ -63,7 +63,7 @@ import org.json.JSONObject
 
 private val ACTIVE_STATES = setOf("printing", "paused", "pausing", "stopping")
 
-/** Welcher Dialog gerade offen ist (als String, damit er Drehungen übersteht). */
+/** Which dialog is currently open (as a string so it survives rotation). */
 private object Dialogs {
     const val STOP = "stop"
     const val NOZZLE = "nozzle"
@@ -79,7 +79,7 @@ fun DashboardScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val link by viewModel.link.collectAsStateWithLifecycle()
     val busyAction by viewModel.busyAction.collectAsStateWithLifecycle()
-    // Stabil halten, damit der Kamerastrom nicht bei jedem Neuzeichnen neu startet.
+    // Keep stable so the camera stream doesn't restart on every recomposition.
     val api: PrinterApi? = remember(settings) { settings?.takeIf(ServerSettings::isComplete)?.let(::PrinterApi) }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -93,7 +93,7 @@ fun DashboardScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
                     }
                 },
                 actions = {
-                    IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Einstellungen") }
+                    IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
                 },
             )
         },
@@ -110,18 +110,18 @@ fun DashboardScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
             val snap = snapshot
             val status = snap?.status
             if (snap == null || status == null) {
-                InfoCard { Text("Noch keine Daten vom Drucker …", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                InfoCard { Text("No data from the printer yet …", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else {
                 JobCard(
                     status = status,
                     busyAction = busyAction,
                     canControl = snap.connected,
                     speedEnabled = snap.canUse("speed") && busyAction == null,
-                    onPause = { viewModel.control("pause", successMessage = "Druck wird pausiert") },
-                    onResume = { viewModel.control("resume", successMessage = "Druck wird fortgesetzt") },
+                    onPause = { viewModel.control("pause", successMessage = "Pausing print") },
+                    onResume = { viewModel.control("resume", successMessage = "Resuming print") },
                     onStop = { dialog = Dialogs.STOP },
                     onSpeed = { pct ->
-                        viewModel.control("speed", JSONObject().put("pct", pct), "Geschwindigkeit: ${SPEED_LEVELS.first { it.first == pct }.second}")
+                        viewModel.control("speed", JSONObject().put("pct", pct), "Speed: ${SPEED_LEVELS.first { it.first == pct }.second}")
                     },
                 )
                 TempsCard(
@@ -132,7 +132,7 @@ fun DashboardScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
                         viewModel.control(
                             "temperature",
                             JSONObject().put("nozzle", p.nozzle).put("bed", p.bed),
-                            if (p.nozzle == 0) "Heizungen aus" else "Heize für ${p.label}: ${p.nozzle} / ${p.bed} °C",
+                            if (p.nozzle == 0) "Heaters off" else "Heating for ${p.label}: ${p.nozzle} / ${p.bed} °C",
                         )
                     },
                 )
@@ -142,7 +142,7 @@ fun DashboardScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
                     fansEnabled = snap.canUse("fan") && busyAction == null,
                     onToggleLight = {
                         val on = !status.lightOn
-                        viewModel.control("light", JSONObject().put("on", on), if (on) "Licht an" else "Licht aus")
+                        viewModel.control("light", JSONObject().put("on", on), if (on) "Light on" else "Light off")
                     },
                     onFan = { dialog = it },
                 )
@@ -152,14 +152,14 @@ fun DashboardScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
                         filename = prettyFilename(status.job.filename),
                         onConfirm = {
                             dialog = null
-                            viewModel.control("stop", JSONObject().put("confirm", "stop"), "Druck wird abgebrochen")
+                            viewModel.control("stop", JSONObject().put("confirm", "stop"), "Stopping print")
                         },
                         onDismiss = { dialog = null },
                     )
                     Dialogs.NOZZLE, Dialogs.BED -> {
                         val nozzle = dialog == Dialogs.NOZZLE
                         TemperatureDialog(
-                            label = if (nozzle) "Düse" else "Bett",
+                            label = if (nozzle) "Nozzle" else "Bed",
                             currentTarget = if (nozzle) status.temps.nozzleTarget else status.temps.bedTarget,
                             max = if (nozzle) 300 else 110,
                             onConfirm = { value ->
@@ -167,7 +167,7 @@ fun DashboardScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
                                 viewModel.control(
                                     "temperature",
                                     JSONObject().put(if (nozzle) "nozzle" else "bed", value),
-                                    "${if (nozzle) "Düse" else "Bett"}: $value °C",
+                                    "${if (nozzle) "Nozzle" else "Bed"}: $value °C",
                                 )
                             },
                             onDismiss = { dialog = null },
@@ -176,14 +176,14 @@ fun DashboardScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
                     Dialogs.FAN_MODEL, Dialogs.FAN_CHAMBER -> {
                         val model = dialog == Dialogs.FAN_MODEL
                         FanDialog(
-                            label = if (model) "Bauteil" else "Bauraum",
+                            label = if (model) "Part" else "Chamber",
                             current = if (model) status.fans.model else status.fans.chamber,
                             onConfirm = { pct ->
                                 dialog = null
                                 viewModel.control(
                                     "fan",
                                     JSONObject().put("fan", if (model) "model" else "chamber").put("pct", pct),
-                                    "${if (model) "Bauteil" else "Bauraum"}-Lüfter: $pct %",
+                                    "${if (model) "Part" else "Chamber"} fan: $pct %",
                                 )
                             },
                             onDismiss = { dialog = null },
@@ -200,9 +200,9 @@ fun DashboardScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
 private fun LinkLine(link: LinkState, snapshot: Snapshot?) {
     val (color, text) = when {
         link is LinkState.Offline -> Color(0xFFE5484D) to link.reason
-        link is LinkState.Connecting -> Color(0xFFF5A524) to "Verbinde …"
-        snapshot?.connected == false -> Color(0xFFF5A524) to "Server online, Drucker nicht erreichbar"
-        else -> Color(0xFF3FB950) to "Verbunden"
+        link is LinkState.Connecting -> Color(0xFFF5A524) to "Connecting …"
+        snapshot?.connected == false -> Color(0xFFF5A524) to "Server online, printer not reachable"
+        else -> Color(0xFF3FB950) to "Connected"
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).background(color, CircleShape))
@@ -248,19 +248,19 @@ private fun JobCard(
                 drawStopIndicator = {},
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                LabeledValue("Schicht", "${job.layer} / ${job.totalLayers}")
-                LabeledValue("Gedruckt", formatDuration(job.elapsedSec))
-                LabeledValue("Rest", formatDuration(job.remainingSec))
+                LabeledValue("Layer", "${job.layer} / ${job.totalLayers}")
+                LabeledValue("Elapsed", formatDuration(job.elapsedSec))
+                LabeledValue("Remaining", formatDuration(job.remainingSec))
             }
             if (status.state == "printing" && job.remainingSec > 0) {
                 Text(
-                    "Fertig voraussichtlich ${formatEta(job.remainingSec)}",
+                    "Expected to finish ${formatEta(job.remainingSec)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
-            Text("Kein aktiver Druck", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("No active print", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (active && canControl) {
             HorizontalDivider()
@@ -305,11 +305,11 @@ private fun LabeledValue(label: String, value: String) {
 private fun TempsCard(status: PrinterStatus, enabled: Boolean, onEdit: (String) -> Unit, onPreset: (Preset) -> Unit) {
     val t = status.temps
     InfoCard {
-        Text("Temperaturen", style = MaterialTheme.typography.titleSmall)
+        Text("Temperatures", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TempValue("Düse", t.nozzle, t.nozzleTarget, enabled) { onEdit(Dialogs.NOZZLE) }
-            TempValue("Bett", t.bed, t.bedTarget, enabled) { onEdit(Dialogs.BED) }
-            TempValue("Bauraum", t.chamber, null, enabled = false) {}
+            TempValue("Nozzle", t.nozzle, t.nozzleTarget, enabled) { onEdit(Dialogs.NOZZLE) }
+            TempValue("Bed", t.bed, t.bedTarget, enabled) { onEdit(Dialogs.BED) }
+            TempValue("Chamber", t.chamber, null, enabled = false) {}
         }
         if (status.state == "idle") PreheatRow(enabled = enabled, onPreset = onPreset)
         else if (!enabled) NotVerifiedHint()
@@ -327,7 +327,7 @@ private fun TempValue(label: String, current: Double?, target: Double?, enabled:
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(formatTemp(current), style = MaterialTheme.typography.titleLarge)
         Text(
-            if (target != null && target > 0) "Ziel ${formatTemp(target)}" else if (enabled) "antippen" else " ",
+            if (target != null && target > 0) "Target ${formatTemp(target)}" else if (enabled) "tap to set" else " ",
             style = MaterialTheme.typography.labelSmall,
             color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -344,16 +344,16 @@ private fun ExtrasCard(
 ) {
     InfoCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            IconValue(Icons.Filled.Air, "Bauteil", status.fans.model?.let { "$it %" } ?: "–", fansEnabled) { onFan(Dialogs.FAN_MODEL) }
-            IconValue(Icons.Filled.Air, "Bauraum", status.fans.chamber?.let { "$it %" } ?: "–", fansEnabled) { onFan(Dialogs.FAN_CHAMBER) }
+            IconValue(Icons.Filled.Air, "Part fan", status.fans.model?.let { "$it %" } ?: "–", fansEnabled) { onFan(Dialogs.FAN_MODEL) }
+            IconValue(Icons.Filled.Air, "Chamber fan", status.fans.chamber?.let { "$it %" } ?: "–", fansEnabled) { onFan(Dialogs.FAN_CHAMBER) }
             IconValue(
                 if (status.lightOn) Icons.Filled.Lightbulb else Icons.Outlined.Lightbulb,
-                "Licht",
-                if (status.lightOn) "An" else "Aus",
+                "Light",
+                if (status.lightOn) "On" else "Off",
                 lightEnabled,
                 onToggleLight,
             )
-            IconValue(Icons.Filled.Palette, "Canvas", if (status.canvasConnected) "Ja" else "Nein", enabled = false) {}
+            IconValue(Icons.Filled.Palette, "Canvas", if (status.canvasConnected) "Yes" else "No", enabled = false) {}
         }
     }
 }

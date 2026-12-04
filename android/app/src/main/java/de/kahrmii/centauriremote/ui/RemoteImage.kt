@@ -25,7 +25,7 @@ import kotlinx.coroutines.CancellationException
 
 private val imageCache = LruCache<String, ImageBitmap>(60)
 
-/** Vorschaubild vom Server; ohne Bild ein Platzhalter-Symbol. */
+/** Thumbnail from the server; a placeholder icon if there is none. */
 @Composable
 fun RemoteImage(api: PrinterApi?, path: String?, modifier: Modifier = Modifier) {
     val bitmap by produceState(initialValue = path?.let { imageCache.get(it) }, api, path) {

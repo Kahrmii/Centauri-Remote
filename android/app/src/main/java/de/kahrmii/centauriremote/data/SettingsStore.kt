@@ -29,7 +29,7 @@ class SettingsStore(private val context: Context) {
     }
 
     companion object {
-        /** "100.1.2.3:8790" → "http://100.1.2.3:8790" (ohne abschließenden Schrägstrich). */
+        /** "100.1.2.3:8790" → "http://100.1.2.3:8790" (without trailing slash). */
         fun normalizeUrl(raw: String): String {
             var url = raw.trim().trimEnd('/')
             if (url.isNotEmpty() && !url.startsWith("http://") && !url.startsWith("https://")) url = "http://$url"

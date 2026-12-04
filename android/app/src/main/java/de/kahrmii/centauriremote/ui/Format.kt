@@ -10,33 +10,33 @@ fun formatDuration(totalSec: Long): String {
     return if (h > 0) "${h} h ${m} min" else "${m} min"
 }
 
-/** Uhrzeit, zu der der Druck fertig sein wird – mit Wochentag, falls nicht heute. */
+/** Time at which the print will be done – with weekday if not today. */
 fun formatEta(remainingSec: Long, now: LocalDateTime = LocalDateTime.now()): String {
     val eta = now.plusSeconds(remainingSec)
     val time = eta.format(DateTimeFormatter.ofPattern("HH:mm"))
     return when (eta.toLocalDate()) {
-        now.toLocalDate() -> "heute $time"
-        now.toLocalDate().plusDays(1) -> "morgen $time"
-        else -> eta.format(DateTimeFormatter.ofPattern("EE HH:mm", Locale.GERMAN))
+        now.toLocalDate() -> "today $time"
+        now.toLocalDate().plusDays(1) -> "tomorrow $time"
+        else -> eta.format(DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH))
     }
 }
 
-fun formatTemp(value: Double?): String = value?.let { String.format(Locale.GERMAN, "%.0f °C", it) } ?: "–"
+fun formatTemp(value: Double?): String = value?.let { String.format(Locale.US, "%.0f °C", it) } ?: "–"
 
 fun stateLabel(state: String): String = when (state) {
-    "idle" -> "Bereit"
-    "printing" -> "Druckt"
-    "pausing" -> "Pausiert gleich"
-    "paused" -> "Pausiert"
-    "stopping" -> "Bricht ab"
-    "stopped" -> "Abgebrochen"
-    "complete" -> "Fertig"
-    "busy" -> "Beschäftigt"
-    "error" -> "Fehler"
-    else -> "Unbekannt"
+    "idle" -> "Ready"
+    "printing" -> "Printing"
+    "pausing" -> "Pausing"
+    "paused" -> "Paused"
+    "stopping" -> "Stopping"
+    "stopped" -> "Stopped"
+    "complete" -> "Complete"
+    "busy" -> "Busy"
+    "error" -> "Error"
+    else -> "Unknown"
 }
 
-/** Dateiname ohne Endung und ohne das "ECC_0.4_"-Präfix des Slicers. */
+/** File name without extension and without the slicer's "ECC_0.4_" prefix. */
 fun prettyFilename(name: String?): String =
     name.orEmpty()
         .substringAfterLast('/')

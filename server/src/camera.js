@@ -5,7 +5,7 @@ const EOI = Buffer.from([0xff, 0xd9]);
 const IDLE_SHUTDOWN_MS = 10_000;
 const MAX_BUFFER = 4 * 1024 * 1024;
 
-/** Zerlegt einen MJPEG-Bytestrom in einzelne JPEG-Bilder. */
+/** Splits an MJPEG byte stream into individual JPEG frames. */
 export class JpegSplitter {
   constructor(onFrame) {
     this.onFrame = onFrame;
@@ -33,8 +33,8 @@ export class JpegSplitter {
 }
 
 /**
- * Holt den Kamerastrom des Druckers nur einmal und verteilt ihn an beliebig viele Zuschauer.
- * So belegen alle Handys zusammen nur einen der (max. 4) Kamera-Plätze des Druckers.
+ * Pulls the printer's camera stream once and fans it out to any number of viewers,
+ * so all phones together use only one of the printer's (max. 4) camera slots.
  * Events: "frame" (Buffer)
  */
 export class CameraRelay extends EventEmitter {
@@ -63,13 +63,13 @@ export class CameraRelay extends EventEmitter {
     }
   }
 
-  /** Ein aktuelles Einzelbild (startet den Strom kurz, falls nötig). */
+  /** A current single frame (briefly starts the stream if needed). */
   async snapshot(timeoutMs = 8000) {
     if (this.lastFrame && Date.now() - this.lastFrameAt < 2000) return this.lastFrame;
     this.addViewer();
     try {
       return await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { this.off("frame", onFrame); reject(new Error("Kein Kamerabild")); }, timeoutMs);
+        const timer = setTimeout(() => { this.off("frame", onFrame); reject(new Error("No camera image")); }, timeoutMs);
         const onFrame = (frame) => { clearTimeout(timer); resolve(frame); };
         this.once("frame", onFrame);
       });
@@ -93,10 +93,10 @@ export class CameraRelay extends EventEmitter {
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
       for await (const chunk of res.body) splitter.push(chunk);
     } catch (err) {
-      if (!controller.signal.aborted) console.warn("[kamera] Strom unterbrochen:", err.message);
+      if (!controller.signal.aborted) console.warn("[camera] Stream interrupted:", err.message);
     } finally {
       if (this.abort === controller) this.abort = null;
-      // Läuft noch jemand zu? Dann nach kurzer Pause neu verbinden.
+      // Still someone watching? Reconnect after a short pause.
       if (this.viewers > 0 && !controller.signal.aborted) setTimeout(() => {
         if (this.viewers > 0 && !this.abort) this.#startUpstream();
       }, 2000);

@@ -1,128 +1,128 @@
 # Centauri Remote
 
-Steuerung und Überwachung des **Elegoo Centauri Carbon** von unterwegs.
-Der PC dient als Server, das Handy verbindet sich über **Tailscale**. Kein Port ist öffentlich offen.
+Control and monitor an **Elegoo Centauri Carbon** from anywhere.
+A PC acts as the server and the phone connects through **Tailscale**. No port is exposed to the internet.
 
 ```
-Android-App ──Tailscale──► PC-Server (Node.js, Port 8790) ──LAN──► Centauri Carbon (SDCP, LAN)
+Android app ──Tailscale──► PC server (Node.js, port 8790) ──LAN──► Centauri Carbon (SDCP)
 ```
 
-## Stand: Phase 3
+## Status: Phase 3
 
-- Live-Status: Zustand, Fortschritt, Schicht, Restzeit und Fertig-Uhrzeit, Temperaturen, Lüfter, Licht, Canvas
-- Kamera-Livebild (startet erst auf Antippen, 5 Bilder/s, um mobile Daten zu sparen)
-- Steuerung: Pausieren, Fortsetzen, Abbrechen (mit Bestätigung), Licht, Geschwindigkeitsstufe,
-  Zieltemperaturen (Düse/Bett, Vorheiz-Knöpfe PLA/PETG), Lüfter
-- Dateien: Liste der Dateien auf dem Drucker und im PC-Ordner, Upload vom Handy,
-  Senden aus dem PC-Ordner, Druckstart mit Zuordnung der Farben zu den Canvas-Fächern
-  (Vorschlag nach ähnlichster Farbe), Bett nivellieren, Plattentyp, Zeitraffer
-- Server: Druckverlauf mit Vorschaubildern (API vorhanden, noch nicht in der App)
+- Live status: state, progress, layer, remaining time and finish time, temperatures, fans, light, Canvas
+- Live camera image (only starts when tapped, 5 frames/s to save mobile data)
+- Controls: pause, resume, stop (with confirmation), light, speed level,
+  target temperatures (nozzle/bed, PLA/PETG preheat buttons), fans
+- Files: files on the printer and in the PC folder, upload from the phone,
+  send from the PC folder, print start with mapping of colors to Canvas trays
+  (suggests the closest color), bed leveling, plate type, timelapse
+- Server: print history with thumbnails (API only, not in the app yet)
 
-Geplant: Phase 4 Zeitraffer.
+Planned: Phase 4, timelapse download.
 
-### PC-Ordner
+### PC folder
 
-Der Server zeigt `.gcode`-Dateien aus `gcodeFolder` an (Standard: `Dokumente\Centauri-Druckdateien`,
-wird beim Start angelegt). Im Slicer „G-Code exportieren“ und dort ablegen – dann lässt sich die Datei
-von unterwegs an den Drucker schicken und starten. Vorschaubild, Farben und Druckzeit liest der Server
-aus den Slicer-Kommentaren im G-Code.
+The server lists `.gcode` files from `gcodeFolder` (default: `Documents\Centauri-Prints`, created on
+start). Use "Export G-code" in the slicer and save the file there – you can then send it to the printer
+and start it from anywhere. The server reads thumbnail, colors and print time from the slicer comments
+in the G-code.
 
-### Erprobte und unerprobte Steuerungen
+### Tested and untested controls
 
-Unerprobte Steuerungen sind **nur im Leerlauf** erlaubt. Stürzt der Druckerdienst bei einem davon ab,
-geht so kein laufender Druck verloren. Ist eine Steuerung auf dem eigenen Drucker getestet, wird sie in
-`server/config.json` freigegeben:
+Untested controls are **only allowed while the printer is idle**. If the printer service crashes on one
+of them, no running print is lost. Once a control has been tested on your own printer, enable it in
+`server/config.json`:
 
 ```json
 "verifiedControls": ["pause", "resume", "stop", "light", "speed", "fan", "temperature"]
 ```
 
-Standard: `pause`, `resume`, `stop`, `light`. Pause, Weiter und Stopp sind SDCP-Standardbefehle.
-Licht ist während eines Drucks auf diesem Drucker erprobt (04.12.2026).
+Default: `pause`, `resume`, `stop`, `light`. Pause, resume and stop are standard SDCP commands.
+Light has been tested during a print on FW V1.4.49.
 
-Weitere Namen für diese Liste aus Phase 3: `fileDetail` (Dateidetails/Vorschaubild, Cmd 260),
-`canvas` (Canvas-Fächer, Cmd 324), `upload` (Datei an den Drucker übertragen). Der Druckstart
-(Cmd 128) geht ohnehin nur im Leerlauf.
+More names for this list since Phase 3: `fileDetail` (file details/thumbnail, Cmd 260),
+`canvas` (Canvas trays, Cmd 324), `upload` (transfer a file to the printer). Starting a print
+(Cmd 128) is only possible while idle anyway.
 
-Weitere Schutzregeln (`server/src/controls.js`):
-- jeder Befehl wird gegen den aktuellen Druckerzustand geprüft (z. B. „Fortsetzen“ nur, wenn pausiert)
-- Werte werden streng geprüft: Düse 0–300 °C, Bett 0–110 °C, Lüfter 0–100 %, Tempo nur 50/100/130/160 %
-- Abbrechen braucht `{"confirm":"stop"}`
-- Steuerbefehle gehen nacheinander raus, mit mindestens 1 s Abstand
+Further safeguards (`server/src/controls.js`):
+- every command is checked against the current printer state (e.g. "resume" only when paused)
+- values are checked strictly: nozzle 0–300 °C, bed 0–110 °C, fans 0–100 %, speed only 50/100/130/160 %
+- stopping requires `{"confirm":"stop"}`
+- control commands are sent one at a time, at least 1 s apart
 
 ## Server (`server/`)
 
-Benötigt Node.js ≥ 22 und hat keine weiteren Abhängigkeiten.
+Requires Node.js ≥ 22 and has no other dependencies.
 
 ```powershell
-cd E:\VSC\centauri-remote\server
+cd server
 npm start
 ```
 
-- Der Drucker wird per UDP-Discovery gefunden. Alternativ `printerIp` in `config.json` setzen.
-- Beim ersten Start wird `config.json` mit einem zufälligen **Token** angelegt. Die App braucht dieses Token.
-- Zugriff nur aus `allowedNetworks` (Standard: Tailscale `100.64.0.0/10` und dieser PC) **und** nur mit Token.
-- An den Drucker gehen ausschließlich freigegebene SDCP-Befehle (`READ_ONLY_COMMANDS` in `src/sdcp.js`).
-  Unbekannte Befehle können den Druckerdienst abstürzen lassen und einen laufenden Druck abbrechen.
-- Autostart beim Hochfahren: `install-autostart.ps1` als Administrator ausführen.
+- The printer is found via UDP discovery. Alternatively set `printerIp` in `config.json`.
+- On first start, `config.json` is created with a random **token**. The app needs this token.
+- Access only from `allowedNetworks` (default: Tailscale `100.64.0.0/10` and this PC) **and** only with the token.
+- Only allowed SDCP commands are ever sent to the printer (`READ_ONLY_COMMANDS` in `src/sdcp.js`).
+  Unknown commands can crash the printer service and abort a running print.
+- Start at boot: run `install-autostart.ps1` as administrator.
 - Tests: `npm test`
 
-### API (alle Aufrufe außer `/api/health` mit `Authorization: Bearer <token>`)
+### API (every call except `/api/health` needs `Authorization: Bearer <token>`)
 
-| Pfad | Inhalt |
+| Path | Content |
 |---|---|
-| `GET /api/health` | Lebenszeichen |
-| `GET /api/status` | Drucker-Info und normalisierter Status |
-| `GET /api/events` | Live-Status als Server-Sent Events |
-| `GET /api/camera?fps=5` | MJPEG-Livebild (ein Kamera-Platz am Drucker für alle Zuschauer) |
-| `GET /api/camera/snapshot` | Einzelbild (JPEG) |
-| `GET /api/files` | Dateien im Druckerspeicher |
-| `GET /api/history?limit=20` | Druckverlauf |
-| `GET /api/history/<taskId>/thumbnail` | Vorschaubild eines Drucks |
-| `POST /api/control/pause` · `resume` | Pausieren / Fortsetzen |
-| `POST /api/control/stop` | Abbrechen, Body `{"confirm":"stop"}` |
+| `GET /api/health` | Health check |
+| `GET /api/status` | Printer info and normalized status |
+| `GET /api/events` | Live status as server-sent events |
+| `GET /api/camera?fps=5` | MJPEG live image (one printer camera slot shared by all viewers) |
+| `GET /api/camera/snapshot` | Single frame (JPEG) |
+| `GET /api/files` | Files in the printer's storage |
+| `GET /api/history?limit=20` | Print history |
+| `GET /api/history/<taskId>/thumbnail` | Thumbnail of a print |
+| `POST /api/control/pause` · `resume` | Pause / resume |
+| `POST /api/control/stop` | Stop, body `{"confirm":"stop"}` |
 | `POST /api/control/light` | `{"on": true}` |
 | `POST /api/control/speed` | `{"pct": 50\|100\|130\|160}` |
 | `POST /api/control/fan` | `{"fan": "model"\|"auxiliary"\|"chamber", "pct": 0–100}` |
-| `POST /api/control/temperature` | `{"nozzle": 210, "bed": 60}` (einzeln oder zusammen) |
-| `GET /api/files/detail?name=` | Druckzeit, Gewicht, Schichten, Farben im G-Code |
-| `GET /api/files/thumbnail?name=` | Vorschaubild einer Datei auf dem Drucker |
-| `POST /api/files/upload?name=x.gcode` | Dateiinhalt roh im Body; der Server schickt die Datei danach an den Drucker |
-| `GET /api/canvas` | Canvas-Fächer mit Farbe, Material, gefüllt ja/nein |
-| `GET /api/transfer` | Stand der laufenden Übertragung (auch im Live-Status als `transfer`) |
-| `GET /api/pcfiles` · `/api/pcfiles/info?name=` · `/api/pcfiles/thumbnail?name=` | PC-Ordner |
-| `POST /api/pcfiles/send` | `{"name": "x.gcode"}` – Datei aus dem PC-Ordner an den Drucker |
-| `POST /api/print/start` | `{"name","confirm":"start","bedLeveling","plate":"textured"\|"smooth","timelapse","slots":[Fach je Farbe]}` |
+| `POST /api/control/temperature` | `{"nozzle": 210, "bed": 60}` (either or both) |
+| `GET /api/files/detail?name=` | Print time, weight, layers, colors in the G-code |
+| `GET /api/files/thumbnail?name=` | Thumbnail of a file on the printer |
+| `POST /api/files/upload?name=x.gcode` | Raw file content in the body; the server then sends the file to the printer |
+| `GET /api/canvas` | Canvas trays with color, material, loaded yes/no |
+| `GET /api/transfer` | State of the running transfer (also in the live status as `transfer`) |
+| `GET /api/pcfiles` · `/api/pcfiles/info?name=` · `/api/pcfiles/thumbnail?name=` | PC folder |
+| `POST /api/pcfiles/send` | `{"name": "x.gcode"}` – send a file from the PC folder to the printer |
+| `POST /api/print/start` | `{"name","confirm":"start","bedLeveling","plate":"textured"\|"smooth","timelapse","slots":[tray per color]}` |
 
-## Android-App (`android/`)
+## Android app (`android/`)
 
-Bauen (JDK 21):
+Build (JDK 21):
 
 ```powershell
-cd E:\VSC\centauri-remote\android
+cd android
 $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.11"
 .\gradlew.bat assembleDebug
 ```
 
-Die APK liegt dann unter `android/app/build/outputs/apk/debug/app-debug.apk`.
+The APK is then at `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-Einrichtung in der App:
-- **Server-Adresse:** `http://<Tailscale-IP des PCs>:8790` (steht in der Tailscale-App bzw. `tailscale ip -4`)
-- **Token:** aus `server/config.json`
-- Auf dem Handy muss Tailscale eingeschaltet sein.
+Setup in the app:
+- **Server address:** `http://<Tailscale IP of the PC>:8790` (shown in the Tailscale app or by `tailscale ip -4`)
+- **Token:** from `server/config.json`
+- Tailscale must be switched on on the phone.
 
-## Protokoll-Notizen (Centauri Carbon, FW V1.4.49)
+## Protocol notes (Centauri Carbon, FW V1.4.49)
 
-- WebSocket `ws://<drucker>:3030/websocket`, Discovery `M99999` per UDP an Port 3000
-- Kamera: `http://<drucker>:3031/video` (MJPEG, max. 4 gleichzeitige Zuschauer)
-- `PrintInfo.Status` bleibt während des ganzen Drucks oft auf `20` („Vorheizen abgeschlossen“) stehen.
-  Ob gedruckt wird, steht in `CurrentStatus` (`1`).
-- `CurrentTicks` und `TotalTicks` sind Sekunden.
-- Die eingebaute Weboberfläche (`http://<drucker>/`) ist die Vorlage für Phase 3:
-  - Upload: `POST http://<drucker>:80/uploadFile/upload`, Teile zu 1 MB; Felder `TotalSize`, `Uuid`
-    (gleich für alle Teile), `Offset` (Byte-Position), `Check` = `1`, `S-File-MD5` (ganze Datei), `File`.
-  - Cmd 260 `{Url:"/local/<name>"}` → `FileInfo` mit `Thumbnail`, `EstTime`, `EstWeight`, `TotalLayers`, `ColorMapping`.
-  - Cmd 324 `{}` → `canvas_list[0].tray_list[]` mit `tray_id` (ab 0, angezeigt als A1–A4), `filament_color`,
-    `filament_name`, `filament_type`, `status` (0 = leer).
-  - Cmd 128 `{Filename:"/local/<name>", StartLayer:0, Calibration_switch, PrintPlatformType (0 strukturiert,
-    1 glatt), Tlp_Switch, slot_map}`; `slot_map` = `[{t: Farbnummer, canvas_id: 0, tray_id}]` bei Canvas, sonst `[]`.
+- WebSocket `ws://<printer>:3030/websocket`, discovery `M99999` via UDP to port 3000
+- Camera: `http://<printer>:3031/video` (MJPEG, max. 4 simultaneous viewers)
+- `PrintInfo.Status` often stays at `20` ("preheating completed") for the whole print.
+  Whether it is printing is in `CurrentStatus` (`1`).
+- `CurrentTicks` and `TotalTicks` are seconds.
+- The built-in web interface (`http://<printer>/`) is the reference for Phase 3:
+  - Upload: `POST http://<printer>:80/uploadFile/upload`, 1 MB chunks; fields `TotalSize`, `Uuid`
+    (same for all chunks), `Offset` (byte position), `Check` = `1`, `S-File-MD5` (whole file), `File`.
+  - Cmd 260 `{Url:"/local/<name>"}` → `FileInfo` with `Thumbnail`, `EstTime`, `EstWeight`, `TotalLayers`, `ColorMapping`.
+  - Cmd 324 `{}` → `canvas_list[0].tray_list[]` with `tray_id` (from 0, shown as A1–A4), `filament_color`,
+    `filament_name`, `filament_type`, `status` (0 = empty).
+  - Cmd 128 `{Filename:"/local/<name>", StartLayer:0, Calibration_switch, PrintPlatformType (0 textured,
+    1 smooth), Tlp_Switch, slot_map}`; `slot_map` = `[{t: color index, canvas_id: 0, tray_id}]` with Canvas, otherwise `[]`.

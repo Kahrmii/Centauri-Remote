@@ -12,8 +12,8 @@ android {
         applicationId = "de.kahrmii.centauriremote"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
     }
 
     buildTypes {
@@ -60,7 +60,7 @@ dependencies {
     implementation(libs.okhttp)
 
     testImplementation(libs.junit)
-    // android.jar enthält nur Attrappen von org.json – für JVM-Tests die echte Bibliothek.
+    // android.jar only contains stubs of org.json – use the real library for JVM tests.
     testImplementation(libs.org.json)
     testImplementation(libs.kotlinx.coroutines.core)
 }

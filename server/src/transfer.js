@@ -1,6 +1,6 @@
-// Überträgt G-Code-Dateien an den Drucker – genau wie Elegoos Weboberfläche:
-// POST http://<drucker>:80/uploadFile/upload, Teile zu 1 MB, Felder
-// TotalSize, Uuid (gleich für alle Teile), Offset (Byte-Position), Check "1", S-File-MD5 (ganze Datei), File.
+// Transfers G-code files to the printer – exactly like Elegoo's web interface:
+// POST http://<printer>:80/uploadFile/upload, 1 MB chunks, fields
+// TotalSize, Uuid (same for all chunks), Offset (byte position), Check "1", S-File-MD5 (whole file), File.
 
 import { EventEmitter } from "node:events";
 import { createHash, randomUUID } from "node:crypto";
@@ -17,14 +17,14 @@ export async function md5OfFile(path) {
   return hash.digest("hex");
 }
 
-/** Erfolgsantwort der Weboberfläche: code "000000" bzw. success true. */
+/** Success reply of the web interface: code "000000" or success true. */
 export function uploadAccepted(body) {
   if (!body || typeof body !== "object") return false;
   if (body.success === false) return false;
   return body.code === "000000" || body.success === true;
 }
 
-/** Baut die Formularfelder eines Teils (eigene Funktion, damit sie testbar ist). */
+/** Builds the form fields of one chunk (separate function so it can be tested). */
 export function chunkForm({ name, totalSize, uuid, offset, md5, bytes }) {
   const form = new FormData();
   form.append("TotalSize", String(totalSize));
@@ -37,8 +37,8 @@ export function chunkForm({ name, totalSize, uuid, offset, md5, bytes }) {
 }
 
 /**
- * Immer nur eine Übertragung gleichzeitig. Event "change" mit dem aktuellen Stand.
- * Stand: { id, name, source, phase: receiving|sending|done|error, sentBytes, totalBytes, error, startedAt, finishedAt }
+ * Only one transfer at a time. Emits "change" with the current state.
+ * State: { id, name, source, phase: receiving|sending|done|error, sentBytes, totalBytes, error, startedAt, finishedAt }
  */
 export class TransferManager extends EventEmitter {
   constructor(getPrinterIp, { fetchImpl = fetch, chunkBytes = CHUNK_BYTES } = {}) {
@@ -54,9 +54,9 @@ export class TransferManager extends EventEmitter {
     return this.current?.phase === "receiving" || this.current?.phase === "sending";
   }
 
-  /** Reserviert die Übertragung, bevor Daten fließen. */
+  /** Reserves the transfer before any data flows. */
   begin(name, source, totalBytes = null) {
-    if (this.busy) throw new ControlError(409, `Es läuft schon eine Übertragung (${this.current.name})`);
+    if (this.busy) throw new ControlError(409, `A transfer is already running (${this.current.name})`);
     this.current = {
       id: randomUUID(),
       name,
@@ -79,20 +79,20 @@ export class TransferManager extends EventEmitter {
   }
 
   /**
-   * Schickt eine Datei vom PC an den Drucker. Löst auf, wenn der Drucker alle Teile bestätigt hat.
-   * deleteAfter: Zwischendatei danach löschen (Uploads vom Handy).
+   * Sends a file from the PC to the printer. Resolves once the printer has confirmed every chunk.
+   * deleteAfter: delete the temporary file afterwards (uploads from the phone).
    */
   async send(path, { deleteAfter = false } = {}) {
     const job = this.current;
     try {
       const ip = this.getPrinterIp();
-      if (!ip) throw new Error("Drucker-Adresse unbekannt");
+      if (!ip) throw new Error("Printer address unknown");
       const totalSize = (await stat(path)).size;
       const md5 = await md5OfFile(path);
       const uuid = randomUUID().replaceAll("-", "");
       Object.assign(job, { phase: "sending", totalBytes: totalSize, sentBytes: 0 });
       this.#emit(true);
-      console.log(`[upload] ${job.name} → Drucker (${totalSize} Bytes, MD5 ${md5})`);
+      console.log(`[upload] ${job.name} → printer (${totalSize} bytes, MD5 ${md5})`);
 
       const handle = await open(path, "r");
       try {
@@ -108,9 +108,9 @@ export class TransferManager extends EventEmitter {
           });
           const text = await res.text();
           let body = null;
-          try { body = JSON.parse(text); } catch { /* bleibt null */ }
+          try { body = JSON.parse(text); } catch { /* stays null */ }
           if (!res.ok || !uploadAccepted(body)) {
-            throw new Error(`Drucker hat Teil bei Byte ${offset} abgelehnt: ${text.slice(0, 200)}`);
+            throw new Error(`Printer rejected the chunk at byte ${offset}: ${text.slice(0, 200)}`);
           }
           offset += length;
           job.sentBytes = offset;
@@ -121,10 +121,10 @@ export class TransferManager extends EventEmitter {
       }
       Object.assign(job, { phase: "done", finishedAt: Date.now() });
       this.#emit(true);
-      console.log(`[upload] ${job.name} fertig`);
+      console.log(`[upload] ${job.name} done`);
       return job;
     } catch (err) {
-      console.warn(`[upload] ${job.name} fehlgeschlagen:`, err.message);
+      console.warn(`[upload] ${job.name} failed:`, err.message);
       this.fail(err);
       throw err;
     } finally {
@@ -132,7 +132,7 @@ export class TransferManager extends EventEmitter {
     }
   }
 
-  /** Fortschritt höchstens 2× pro Sekunde melden. */
+  /** Report progress at most twice per second. */
   #emit(force) {
     const now = Date.now();
     if (!force && now - this.lastEmit < 500) return;

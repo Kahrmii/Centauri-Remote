@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { normalizeStatus } from "../src/status.js";
 import { JpegSplitter } from "../src/camera.js";
 
-// Echte Meldung des Centauri Carbon (FW V1.4.49) während eines Drucks.
+// Real message from the Centauri Carbon (FW V1.4.49) during a print.
 const PRINTING = {
   CurrentStatus: [1], TimeLapseStatus: 0, PlatFormType: 0, AmsConnectStatus: 1,
   TempOfHotbed: 55.07133231835883, TempOfNozzle: 209.41930935288382, TempOfBox: 28.42477030226274,
@@ -18,7 +18,7 @@ const PRINTING = {
   },
 };
 
-test("Druck wird als 'printing' erkannt, obwohl PrintInfo.Status auf 20 steht", () => {
+test("A print is detected as 'printing' although PrintInfo.Status stays at 20", () => {
   const s = normalizeStatus(PRINTING);
   assert.equal(s.state, "printing");
   assert.equal(s.printStatus.name, "preheating_completed");
@@ -32,13 +32,13 @@ test("Druck wird als 'printing' erkannt, obwohl PrintInfo.Status auf 20 steht", 
   assert.equal(s.canvasConnected, true);
 });
 
-test("Pause und Leerlauf", () => {
+test("Pause and idle", () => {
   assert.equal(normalizeStatus({ ...PRINTING, PrintInfo: { ...PRINTING.PrintInfo, Status: 6 } }).state, "paused");
   assert.equal(normalizeStatus({ CurrentStatus: [0], PrintInfo: { Status: 9 } }).state, "complete");
   assert.equal(normalizeStatus({ CurrentStatus: [0], PrintInfo: { Status: 0 } }).state, "idle");
 });
 
-test("JpegSplitter setzt über Chunk-Grenzen verteilte Bilder zusammen", () => {
+test("JpegSplitter reassembles frames split across chunk boundaries", () => {
   const frames = [];
   const s = new JpegSplitter((f) => frames.push(f));
   const jpeg = Buffer.from([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]);

@@ -1,6 +1,6 @@
-// Übersetzt die rohen SDCP-Statusmeldungen des Centauri Carbon in ein schlankes, stabiles Format für die App.
+// Translates the Centauri Carbon's raw SDCP status messages into a lean, stable format for the app.
 
-/** Status.CurrentStatus (Maschinenzustand). */
+/** Status.CurrentStatus (machine state). */
 export const MACHINE_STATUS = {
   0: "idle",
   1: "printing",
@@ -17,7 +17,7 @@ export const MACHINE_STATUS = {
   12: "recovery",
 };
 
-/** Status.PrintInfo.Status (Job-Phase, FDM). Die Firmware bleibt oft auf einem Meilenstein (z. B. 20) stehen. */
+/** Status.PrintInfo.Status (job phase, FDM). The firmware often stays on a milestone (e.g. 20). */
 export const PRINT_STATUS = {
   0: "idle",
   1: "homing",
@@ -54,7 +54,7 @@ function parseCoord(value) {
 }
 
 /**
- * Leitet einen einzigen, für Menschen sinnvollen Zustand ab:
+ * Derives a single, human-friendly state:
  * idle | printing | pausing | paused | stopping | stopped | complete | busy | error
  */
 function deriveState(machineCodes, printCode) {

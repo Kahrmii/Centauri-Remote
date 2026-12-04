@@ -1,5 +1,5 @@
-// Dateidetails, Canvas-Fächer und Druckstart. Die Befehle sind genau so aufgebaut wie in Elegoos
-// eigener Weboberfläche auf dem Drucker (http://<drucker>/), damit die Firmware sie sicher versteht.
+// File details, Canvas trays and print start. The commands are built exactly like in Elegoo's
+// own web interface on the printer (http://<printer>/), so the firmware is sure to understand them.
 
 import { ControlError } from "./controls.js";
 
@@ -7,19 +7,19 @@ export const CMD_FILE_DETAIL = 260;
 export const CMD_CANVAS = 324;
 export const CMD_START_PRINT = 128;
 
-/** Zustände, in denen der Drucker nichts zu tun hat (CurrentStatus 0). */
+/** States in which the printer has nothing to do (CurrentStatus 0). */
 export const IDLE_STATES = ["idle", "complete", "stopped"];
 
 export const PLATE_TYPES = { textured: 0, smooth: 1 };
 
-/** Mehr Farben lehnt die Weboberfläche bei angeschlossenem Canvas ab. */
+/** The web interface rejects more colors when a Canvas is connected. */
 const MAX_COLORS = 32;
 
 export function isIdle(status) {
   return IDLE_STATES.includes(status?.state);
 }
 
-/** Dateiname auf dem Drucker: nur ein einfacher Name, keine Pfade. */
+/** File name on the printer: a plain name only, no paths. */
 export function checkGcodeName(name) {
   if (
     typeof name !== "string" ||
@@ -29,25 +29,25 @@ export function checkGcodeName(name) {
     /[\\/\x00-\x1f]/.test(name) ||
     name.startsWith(".")
   ) {
-    throw new ControlError(400, "Ungültiger Dateiname (erlaubt: einfache .gcode-Namen)");
+    throw new ControlError(400, "Invalid file name (allowed: plain .gcode names)");
   }
   return name;
 }
 
 export const printerPath = (name) => `/local/${name}`;
 
-/** Geschätzte Druckzeit: die Firmware liefert je nach Stelle Sekunden oder Millisekunden. */
+/** Estimated print time: depending on the source, the firmware reports seconds or milliseconds. */
 function toSeconds(value) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return null;
-  // Über 7 Tage in Sekunden ist unrealistisch – dann sind es Millisekunden.
+  // More than 7 days in seconds is unrealistic – then it is milliseconds.
   return Math.round(n > 604_800 ? n / 1000 : n);
 }
 
-/** Antwort von Cmd 260 → Details für App und Druckstart. */
+/** Reply to Cmd 260 → details for the app and print start. */
 export function parseFileDetail(name, data) {
   if (data?.Ack !== undefined && data.Ack !== 0) {
-    throw new ControlError(404, `Datei nicht lesbar (Ack ${data.Ack})`);
+    throw new ControlError(404, `File not readable (Ack ${data.Ack})`);
   }
   const info = data?.FileInfo ?? {};
   const mapping = Array.isArray(info.ColorMapping) ? info.ColorMapping : [];
@@ -66,10 +66,10 @@ export function parseFileDetail(name, data) {
   };
 }
 
-/** Antwort von Cmd 324 → Fächer der ersten Canvas-Einheit (wie in der Weboberfläche). */
+/** Reply to Cmd 324 → trays of the first Canvas unit (as in the web interface). */
 export function parseCanvas(data) {
   if (data?.Ack !== undefined && data.Ack !== 0) {
-    throw new ControlError(502, `Canvas-Abfrage abgelehnt (Ack ${data.Ack})`);
+    throw new ControlError(502, `Canvas query rejected (Ack ${data.Ack})`);
   }
   const unit = Array.isArray(data?.canvas_list) ? data.canvas_list[0] : null;
   const trays = (unit?.tray_list ?? []).map((t) => {
@@ -81,7 +81,7 @@ export function parseCanvas(data) {
       type: t.filament_type ?? null,
       name: t.filament_name || null,
       brand: brand || null,
-      // Die Weboberfläche lässt nur Fächer mit status ≠ 0 auswählen.
+      // The web interface only lets you pick trays with status ≠ 0.
       loaded: Boolean(t.status),
       status: t.status ?? null,
     };
@@ -94,47 +94,47 @@ export function parseCanvas(data) {
 }
 
 /**
- * Prüft eine Startanfrage und baut Cmd 128 wie die Weboberfläche:
+ * Validates a start request and builds Cmd 128 like the web interface:
  * { Filename, StartLayer: 0, Calibration_switch, PrintPlatformType, Tlp_Switch, slot_map }
  *
- * body: { name, confirm: "start", bedLeveling, plate: "textured"|"smooth", timelapse, slots: [trayId je Farbe] }
+ * body: { name, confirm: "start", bedLeveling, plate: "textured"|"smooth", timelapse, slots: [trayId per color] }
  */
 export function buildStartPrint(body, { status, files, detail, canvas }) {
-  if (!status?.state) throw new ControlError(503, "Kein Status vom Drucker – Start nicht möglich");
-  if (!isIdle(status)) throw new ControlError(409, "Der Drucker ist beschäftigt – starten geht nur im Leerlauf");
-  if (body?.confirm !== "start") throw new ControlError(400, 'Start muss mit {"confirm":"start"} bestätigt werden');
+  if (!status?.state) throw new ControlError(503, "No status from the printer – cannot start");
+  if (!isIdle(status)) throw new ControlError(409, "The printer is busy – prints can only be started while idle");
+  if (body?.confirm !== "start") throw new ControlError(400, 'Starting must be confirmed with {"confirm":"start"}');
 
   const name = checkGcodeName(body?.name);
   if (!files.some((f) => f.name === name && !f.isFolder)) {
-    throw new ControlError(404, "Die Datei liegt nicht auf dem Drucker");
+    throw new ControlError(404, "The file is not on the printer");
   }
 
   for (const key of ["bedLeveling", "timelapse"]) {
     if (body[key] !== undefined && typeof body[key] !== "boolean") {
-      throw new ControlError(400, `"${key}" muss true oder false sein`);
+      throw new ControlError(400, `"${key}" must be true or false`);
     }
   }
   const plate = body.plate ?? "textured";
-  if (!(plate in PLATE_TYPES)) throw new ControlError(400, 'Platte muss "textured" oder "smooth" sein');
+  if (!(plate in PLATE_TYPES)) throw new ControlError(400, 'Plate must be "textured" or "smooth"');
 
   let slotMap = [];
   if (status.canvasConnected) {
-    if (!detail) throw new ControlError(409, "Dateidetails fehlen – bitte erneut versuchen");
-    if (!canvas) throw new ControlError(409, "Canvas-Fächer unbekannt – bitte erneut versuchen");
+    if (!detail) throw new ControlError(409, "File details missing – please try again");
+    if (!canvas) throw new ControlError(409, "Canvas trays unknown – please try again");
     const colorCount = detail.colors.length;
-    if (colorCount > MAX_COLORS) throw new ControlError(400, `Mehr als ${MAX_COLORS} Farben werden nicht unterstützt`);
+    if (colorCount > MAX_COLORS) throw new ControlError(400, `More than ${MAX_COLORS} colors are not supported`);
     const slots = body.slots;
     if (!Array.isArray(slots) || slots.length !== colorCount) {
-      throw new ControlError(400, `Jeder der ${colorCount} Farben muss ein Canvas-Fach zugeordnet werden`);
+      throw new ControlError(400, `Each of the ${colorCount} colors must be assigned a Canvas tray`);
     }
     slotMap = slots.map((trayId, t) => {
       const tray = canvas.trays.find((x) => x.trayId === trayId);
-      if (!Number.isInteger(trayId) || !tray) throw new ControlError(400, `Farbe ${t + 1}: unbekanntes Fach`);
-      if (!tray.loaded) throw new ControlError(409, `Farbe ${t + 1}: Fach ${tray.label} ist leer`);
+      if (!Number.isInteger(trayId) || !tray) throw new ControlError(400, `Color ${t + 1}: unknown tray`);
+      if (!tray.loaded) throw new ControlError(409, `Color ${t + 1}: tray ${tray.label} is empty`);
       return { t, canvas_id: 0, tray_id: trayId };
     });
   } else if (Array.isArray(body.slots) && body.slots.length > 0) {
-    throw new ControlError(409, "Canvas ist nicht verbunden – Fächer können nicht zugeordnet werden");
+    throw new ControlError(409, "Canvas is not connected – trays cannot be assigned");
   }
 
   return {

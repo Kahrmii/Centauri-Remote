@@ -8,7 +8,7 @@ import { TransferManager, uploadAccepted } from "../src/transfer.js";
 
 async function tempFile(bytes) {
   const dir = await mkdtemp(join(tmpdir(), "centauri-"));
-  const path = join(dir, "teil.gcode");
+  const path = join(dir, "part.gcode");
   await writeFile(path, bytes);
   return { dir, path };
 }
@@ -24,21 +24,21 @@ function fakePrinter(reply = { code: "000000", success: true }) {
   return { calls, fetchImpl };
 }
 
-test("Erfolgsantwort erkennen", () => {
+test("Recognizes a success reply", () => {
   assert.ok(uploadAccepted({ code: "000000", success: true }));
   assert.ok(!uploadAccepted({ code: "111111", success: false }));
   assert.ok(!uploadAccepted(null));
 });
 
-test("Datei geht in Teilen mit Offset, gleicher Uuid und MD5 der ganzen Datei raus", async () => {
-  const content = Buffer.from("G1 X0 Y0\n".repeat(30)); // 270 Bytes
+test("File is sent in chunks with offset, the same Uuid and the MD5 of the whole file", async () => {
+  const content = Buffer.from("G1 X0 Y0\n".repeat(30)); // 270 bytes
   const { dir, path } = await tempFile(content);
   const { calls, fetchImpl } = fakePrinter();
   const t = new TransferManager(() => "192.168.1.50", { fetchImpl, chunkBytes: 100 });
   const events = [];
   t.on("change", (s) => events.push(s.phase));
 
-  t.begin("teil.gcode", "pc");
+  t.begin("part.gcode", "pc");
   const job = await t.send(path);
 
   assert.equal(job.phase, "done");
@@ -52,27 +52,27 @@ test("Datei geht in Teilen mit Offset, gleicher Uuid und MD5 der ganzen Datei ra
     assert.equal(c.fields.TotalSize, "270");
     assert.equal(c.fields.Check, "1");
     assert.equal(c.fields.Uuid, calls[0].fields.Uuid);
-    assert.equal(c.fileName, "teil.gcode");
+    assert.equal(c.fileName, "part.gcode");
   }
   assert.deepEqual(Buffer.concat(calls.map((c) => c.bytes)), content);
   assert.equal(events.at(-1), "done");
   await rm(dir, { recursive: true });
 });
 
-test("Ablehnung des Druckers bricht ab und meldet den Fehler", async () => {
+test("A rejection by the printer aborts and reports the error", async () => {
   const { dir, path } = await tempFile(Buffer.alloc(250, 1));
   const { calls, fetchImpl } = fakePrinter((n) => (n === 2 ? { code: "111111", success: false } : { code: "000000", success: true }));
   const t = new TransferManager(() => "192.168.1.50", { fetchImpl, chunkBytes: 100 });
-  t.begin("teil.gcode", "pc");
+  t.begin("part.gcode", "pc");
   await assert.rejects(() => t.send(path));
   assert.equal(calls.length, 2);
   assert.equal(t.current.phase, "error");
-  assert.match(t.current.error, /Byte 100/);
+  assert.match(t.current.error, /byte 100/);
   assert.ok(!t.busy);
   await rm(dir, { recursive: true });
 });
 
-test("Nur eine Übertragung gleichzeitig", () => {
+test("Only one transfer at a time", () => {
   const t = new TransferManager(() => "x");
   t.begin("a.gcode", "phone");
   assert.throws(() => t.begin("b.gcode", "pc"), (e) => e.status === 409);

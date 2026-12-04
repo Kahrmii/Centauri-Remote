@@ -43,15 +43,15 @@ data class Snapshot(
     val printer: PrinterInfo?,
     val status: PrinterStatus?,
     val updatedAt: Long?,
-    /** Steuerungen, die der Server auch während eines Drucks zulässt. */
+    /** Controls the server also allows during a print. */
     val verifiedControls: Set<String> = emptySet(),
-    /** Laufende oder letzte Übertragung einer Datei an den Drucker. */
+    /** Running or most recent transfer of a file to the printer. */
     val transfer: Transfer? = null,
 ) {
-    /** Drucker hat nichts zu tun (wie isIdle im Server, printjobs.js). */
+    /** Printer has nothing to do (like isIdle in the server, printjobs.js). */
     val idle: Boolean get() = connected && status?.state in IDLE_STATES
 
-    /** Unerprobte Steuerungen sind nur im Leerlauf erlaubt (siehe Server, controls.js). */
+    /** Untested controls are only allowed while idle (see server, controls.js). */
     fun canUse(action: String): Boolean =
         connected && status != null && (idle || action in verifiedControls)
 

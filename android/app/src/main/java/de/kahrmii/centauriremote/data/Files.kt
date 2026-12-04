@@ -3,10 +3,10 @@ package de.kahrmii.centauriremote.data
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Datei im Speicher des Druckers. */
+/** File in the printer's storage. */
 data class PrinterFile(val name: String, val sizeBytes: Long?, val createdAt: Long?, val totalLayers: Int?)
 
-/** G-Code-Datei im PC-Ordner des Servers. */
+/** G-code file in the server's PC folder. */
 data class PcFile(val name: String, val sizeBytes: Long, val modifiedAt: Long)
 
 data class PcFileList(val folder: String, val files: List<PcFile>)
@@ -36,7 +36,7 @@ data class Tray(
 
 data class CanvasStatus(val connected: Boolean, val trays: List<Tray>)
 
-/** Übertragung einer Datei an den Drucker (vom Handy oder aus dem PC-Ordner). */
+/** Transfer of a file to the printer (from the phone or the PC folder). */
 data class Transfer(
     val id: String,
     val name: String,
@@ -124,7 +124,7 @@ object FilesParser {
 fun parseHex(color: String?): Int? =
     color?.trim()?.removePrefix("#")?.takeIf { it.length == 6 }?.toIntOrNull(16)
 
-/** Fach, dessen Farbe der Druckfarbe am nächsten kommt (nur gefüllte Fächer). */
+/** Tray whose color is closest to the print color (loaded trays only). */
 fun suggestTray(color: String?, trays: List<Tray>): Tray? {
     val loaded = trays.filter { it.loaded }
     val target = parseHex(color) ?: return loaded.firstOrNull()

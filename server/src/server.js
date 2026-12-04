@@ -32,7 +32,7 @@ const controls = new ControlQueue(printer, { verified: verifiedControls });
 const transfers = new TransferManager(() => printer.ip);
 const TMP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "tmp");
 const MAX_UPLOAD_BYTES = config.maxUploadMb * 1024 * 1024;
-ensureFolder(config.gcodeFolder).catch((err) => console.warn("[pc-ordner]", err.message));
+ensureFolder(config.gcodeFolder).catch((err) => console.warn("[pc-folder]", err.message));
 
 const CONTROL_ACTIONS = ["pause", "resume", "stop", "light", "speed", "fan", "temperature"];
 const MAX_BODY_BYTES = 4096;
@@ -42,18 +42,18 @@ async function readJsonBody(req) {
   const chunks = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new ControlError(413, "Anfrage zu groß");
+    if (size > MAX_BODY_BYTES) throw new ControlError(413, "Request too large");
     chunks.push(chunk);
   }
   if (size === 0) return {};
   try {
     return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
-    throw new ControlError(400, "Ungültiges JSON");
+    throw new ControlError(400, "Invalid JSON");
   }
 }
 
-// ---------- Zugriffsschutz ----------
+// ---------- Access control ----------
 
 const allowed = new BlockList();
 for (const cidr of config.allowedNetworks) {
@@ -75,7 +75,7 @@ function tokenValid(req, url) {
   return givenBuf.length === tokenBuf.length && timingSafeEqual(givenBuf, tokenBuf);
 }
 
-// ---------- Hilfsfunktionen ----------
+// ---------- Helpers ----------
 
 function sendJson(res, status, body) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -88,20 +88,20 @@ function snapshotPayload() {
     printer: printer.printerInfo,
     status: printer.status,
     updatedAt: printer.statusAt || null,
-    // Damit die App weiß, welche Steuerungen während eines Drucks freigegeben sind.
+    // Tells the app which controls are allowed during a print.
     verifiedControls,
     transfer: transfers.current,
   };
 }
 
 /**
- * Auf dem eigenen Drucker noch nicht erprobte Funktionen nur im Leerlauf –
- * so kann ein Absturz des Druckerdienstes keinen laufenden Druck kosten.
+ * Features not yet tested on this printer only while idle –
+ * so a crash of the printer service cannot cost a running print.
  */
 function requireTested(feature) {
-  if (!printer.status) throw new ControlError(503, "Kein Status vom Drucker");
+  if (!printer.status) throw new ControlError(503, "No status from the printer");
   if (verifiedControls.includes(feature) || isIdle(printer.status)) return;
-  throw new ControlError(409, "Diese Funktion ist auf deinem Drucker noch nicht erprobt und daher nur im Leerlauf erlaubt");
+  throw new ControlError(409, "This feature has not been tested on your printer yet and is therefore only allowed while idle");
 }
 
 async function printerFiles() {
@@ -118,7 +118,7 @@ async function printerFiles() {
     .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 }
 
-// Dateidetails ändern sich nicht, solange die Datei gleich bleibt.
+// File details don't change as long as the file stays the same.
 const detailCache = new Map();
 async function fileDetail(name) {
   checkGcodeName(name);
@@ -135,12 +135,12 @@ async function canvasStatus() {
   return parseCanvas(await printer.request(CMD_CANVAS, {}));
 }
 
-/** Bild vom Drucker holen – nur von der Drucker-Adresse selbst, egal was in der Antwort steht. */
+/** Fetch an image from the printer – only from the printer's own address, whatever the reply says. */
 async function proxyPrinterImage(res, ref) {
-  if (!printer.ip || !ref) return sendJson(res, 404, { error: "Kein Vorschaubild" });
+  if (!printer.ip || !ref) return sendJson(res, 404, { error: "No thumbnail" });
   const u = new URL(ref, `http://${printer.ip}`);
   const upstream = await fetch(`http://${printer.ip}${u.pathname}${u.search}`, { signal: AbortSignal.timeout(15_000) });
-  if (!upstream.ok) return sendJson(res, 404, { error: "Kein Vorschaubild" });
+  if (!upstream.ok) return sendJson(res, 404, { error: "No thumbnail" });
   res.writeHead(200, {
     "Content-Type": upstream.headers.get("content-type") ?? "image/png",
     "Cache-Control": "max-age=3600",
@@ -148,13 +148,13 @@ async function proxyPrinterImage(res, ref) {
   res.end(Buffer.from(await upstream.arrayBuffer()));
 }
 
-/** Upload vom Handy: roher Dateiinhalt im Body, Name als ?name=… */
+/** Upload from the phone: raw file content in the body, name as ?name=… */
 async function receiveUpload(req, url) {
   const name = checkGcodeName(url.searchParams.get("name"));
   requireTested("upload");
   const length = Number(req.headers["content-length"]);
-  if (!Number.isFinite(length) || length <= 0) throw new ControlError(411, "Dateigröße fehlt");
-  if (length > MAX_UPLOAD_BYTES) throw new ControlError(413, `Datei größer als ${config.maxUploadMb} MB`);
+  if (!Number.isFinite(length) || length <= 0) throw new ControlError(411, "File size missing");
+  if (length > MAX_UPLOAD_BYTES) throw new ControlError(413, `File larger than ${config.maxUploadMb} MB`);
 
   const job = transfers.begin(name, "phone", length);
   await mkdir(TMP_DIR, { recursive: true });
@@ -165,12 +165,12 @@ async function receiveUpload(req, url) {
       const out = createWriteStream(tmp);
       req.on("data", (chunk) => {
         received += chunk.length;
-        if (received > length) req.destroy(new Error("Mehr Daten als angekündigt"));
+        if (received > length) req.destroy(new Error("More data than announced"));
       });
-      req.on("aborted", () => reject(new Error("Upload abgebrochen")));
+      req.on("aborted", () => reject(new Error("Upload aborted")));
       req.on("error", reject);
       out.on("error", reject);
-      out.on("finish", () => (received === length ? resolve() : reject(new Error("Upload unvollständig"))));
+      out.on("finish", () => (received === length ? resolve() : reject(new Error("Upload incomplete"))));
       req.pipe(out);
     });
   } catch (err) {
@@ -178,7 +178,7 @@ async function receiveUpload(req, url) {
     await unlink(tmp).catch(() => {});
     throw new ControlError(400, err.message);
   }
-  // Ab hier läuft die Übertragung zum Drucker im Hintergrund; die App verfolgt sie über "transfer".
+  // From here the transfer to the printer runs in the background; the app follows it via "transfer".
   detailCache.delete(name);
   transfers.send(tmp, { deleteAfter: true }).catch(() => {});
   return job;
@@ -190,7 +190,7 @@ function stripLocal(path) {
   return path.replace(/^\/local\/+/, "");
 }
 
-// ---------- Routen ----------
+// ---------- Routes ----------
 
 const routes = {
   "GET /api/status": (req, res) => sendJson(res, 200, snapshotPayload()),
@@ -218,7 +218,7 @@ const routes = {
 
   "GET /api/camera": (req, res, url) => {
     const boundary = "centauriframe";
-    // ?fps=… drosselt die Bildrate (spart mobile Daten). Ohne Angabe: volle Rate des Druckers.
+    // ?fps=… throttles the frame rate (saves mobile data). Without it: the printer's full rate.
     const fps = Math.min(Math.max(Number(url.searchParams.get("fps")) || 0, 0), 30);
     const minGapMs = fps > 0 ? 1000 / fps : 0;
     let lastSent = 0;
@@ -228,7 +228,7 @@ const routes = {
       Connection: "close",
     });
     const onFrame = (frame) => {
-      // Langsame Clients überspringen Bilder, statt Speicher aufzustauen.
+      // Slow clients skip frames instead of piling up memory.
       if (res.writableLength > 2 * 1024 * 1024) return;
       const now = Date.now();
       if (now - lastSent < minGapMs) return;
@@ -283,7 +283,7 @@ const routes = {
   "GET /api/pcfiles/thumbnail": async (req, res, url) => {
     const path = await resolveGcode(config.gcodeFolder, url.searchParams.get("name"));
     const { thumbnail } = await readGcodeInfo(path);
-    if (!thumbnail) return sendJson(res, 404, { error: "Kein Vorschaubild" });
+    if (!thumbnail) return sendJson(res, 404, { error: "No thumbnail" });
     res.writeHead(200, { "Content-Type": thumbnail.type, "Cache-Control": "max-age=3600" });
     res.end(thumbnail.data);
   },
@@ -300,11 +300,11 @@ const routes = {
 
   "POST /api/print/start": async (req, res) => {
     const body = await readJsonBody(req);
-    // Vorab-Prüfung ohne Druckerabfragen (Zustand, Bestätigung, Name).
+    // Pre-check without printer queries (state, confirmation, name).
     if (!isIdle(printer.status)) {
-      throw new ControlError(printer.status ? 409 : 503, "Der Drucker ist beschäftigt – starten geht nur im Leerlauf");
+      throw new ControlError(printer.status ? 409 : 503, "The printer is busy – prints can only be started while idle");
     }
-    if (transfers.busy) throw new ControlError(409, "Erst die laufende Übertragung abwarten");
+    if (transfers.busy) throw new ControlError(409, "Wait for the running transfer to finish first");
     const name = checkGcodeName(body?.name);
     const files = await printerFiles();
     const canvasNeeded = Boolean(printer.status?.canvasConnected);
@@ -336,9 +336,9 @@ const routes = {
 };
 
 async function handleThumbnail(res, taskId) {
-  if (!TASK_ID.test(taskId) || !printer.ip) return sendJson(res, 404, { error: "Nicht gefunden" });
+  if (!TASK_ID.test(taskId) || !printer.ip) return sendJson(res, 404, { error: "Not found" });
   const upstream = await fetch(`http://${printer.ip}/board-resource/history_image/${taskId}.png`);
-  if (!upstream.ok) return sendJson(res, 404, { error: "Kein Vorschaubild" });
+  if (!upstream.ok) return sendJson(res, 404, { error: "No thumbnail" });
   res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "max-age=86400" });
   res.end(Buffer.from(await upstream.arrayBuffer()));
 }
@@ -351,7 +351,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (url.pathname === "/api/health") return sendJson(res, 200, { ok: true });
-  if (!tokenValid(req, url)) return sendJson(res, 401, { error: "Ungültiges Token" });
+  if (!tokenValid(req, url)) return sendJson(res, 401, { error: "Invalid token" });
 
   try {
     const thumb = url.pathname.match(/^\/api\/history\/([^/]+)\/thumbnail$/);
@@ -359,14 +359,14 @@ const server = http.createServer(async (req, res) => {
 
     const control = url.pathname.match(/^\/api\/control\/([a-z]+)$/);
     if (control) {
-      if (req.method !== "POST") return sendJson(res, 405, { error: "Nur POST" });
-      if (!CONTROL_ACTIONS.includes(control[1])) return sendJson(res, 404, { error: "Unbekannte Steuerung" });
+      if (req.method !== "POST") return sendJson(res, 405, { error: "POST only" });
+      if (!CONTROL_ACTIONS.includes(control[1])) return sendJson(res, 404, { error: "Unknown control" });
       const body = await readJsonBody(req);
       return sendJson(res, 200, await controls.run(control[1], body));
     }
 
     const handler = routes[`${req.method} ${url.pathname}`];
-    if (!handler) return sendJson(res, 404, { error: "Unbekannter Pfad" });
+    if (!handler) return sendJson(res, 404, { error: "Unknown path" });
     await handler(req, res, url);
   } catch (err) {
     console.warn(`[http] ${req.method} ${url.pathname}:`, err.message);
@@ -376,9 +376,9 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(config.port, () => {
-  console.log(`[http] Server läuft auf Port ${config.port}`);
-  console.log(`[http] Erlaubte Netze: ${config.allowedNetworks.join(", ")}`);
-  console.log(`[http] Token steht in ${CONFIG_PATH}`);
+  console.log(`[http] Server listening on port ${config.port}`);
+  console.log(`[http] Allowed networks: ${config.allowedNetworks.join(", ")}`);
+  console.log(`[http] Token is stored in ${CONFIG_PATH}`);
 });
 
 printer.start();

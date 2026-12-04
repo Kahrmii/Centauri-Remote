@@ -1,4 +1,4 @@
-// G-Code-Dateien aus einem Ordner auf dem PC (z. B. Export-Ordner des Slicers).
+// G-code files from a folder on the PC (e.g. the slicer's export folder).
 
 import { open, readdir, stat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ export async function ensureFolder(folder) {
   await mkdir(folder, { recursive: true });
 }
 
-/** Nur Dateien direkt im Ordner, nur .gcode, neueste zuerst. */
+/** Only files directly in the folder, only .gcode, newest first. */
 export async function listGcode(folder) {
   let entries;
   try {
@@ -34,7 +34,7 @@ export async function listGcode(folder) {
   return files.sort((a, b) => b.modifiedAt - a.modifiedAt);
 }
 
-/** Pfad einer Datei im Ordner – nur einfache Namen, die es dort wirklich gibt. */
+/** Path of a file in the folder – only plain names that actually exist there. */
 export async function resolveGcode(folder, name) {
   checkGcodeName(name);
   const path = join(folder, name);
@@ -42,7 +42,7 @@ export async function resolveGcode(folder, name) {
     const s = await stat(path);
     if (!s.isFile()) throw new Error();
   } catch {
-    throw new ControlError(404, "Datei nicht im PC-Ordner gefunden");
+    throw new ControlError(404, "File not found in the PC folder");
   }
   return path;
 }
@@ -59,9 +59,9 @@ async function readRange(path, start, length) {
 }
 
 /**
- * Liest Vorschaubilder aus dem G-Code-Kopf (Orca/Elegoo-Slicer:
- * "; thumbnail begin 300x300 1234" … base64 … "; thumbnail end", auch thumbnail_PNG/JPG).
- * Liefert das größte Bild.
+ * Reads thumbnails from the G-code header (Orca/Elegoo slicer:
+ * "; thumbnail begin 300x300 1234" … base64 … "; thumbnail end", also thumbnail_PNG/JPG).
+ * Returns the largest image.
  */
 export function extractThumbnail(text) {
   const re = /^;\s*thumbnail(?:_(PNG|JPG|QOI))?\s+begin\s+(\d+)x(\d+)[^\n]*\n([\s\S]*?)^;\s*thumbnail(?:_\w+)?\s+end/gim;
@@ -77,7 +77,7 @@ export function extractThumbnail(text) {
   return best ? { type: best.type, data: best.data } : null;
 }
 
-/** Farben und geschätzte Zeit aus den Slicer-Kommentaren. */
+/** Colors and estimated time from the slicer comments. */
 export function extractMeta(text) {
   const colours = text.match(/^;\s*filament_colou?r\s*=\s*(.+)$/im)?.[1];
   const types = text.match(/^;\s*filament_type\s*=\s*(.+)$/im)?.[1];
@@ -90,7 +90,7 @@ export function extractMeta(text) {
   };
 }
 
-/** "1d 2h 3m 4s" → Sekunden */
+/** "1d 2h 3m 4s" → seconds */
 export function parseDuration(text) {
   let total = 0;
   let found = false;

@@ -1,17 +1,17 @@
-// Steuerbefehle für den Centauri Carbon – mit Prüfung von Zustand und Werten, bevor irgendetwas
-// an den Drucker geht. Falsch geformte SDCP-Befehle können den Druckerdienst abstürzen lassen.
+// Control commands for the Centauri Carbon. State and values are checked before anything
+// reaches the printer: malformed SDCP commands can crash the printer service.
 
 export const CONTROL_COMMANDS = new Set([129, 130, 131, 403]);
 
-/** Druckgeschwindigkeits-Stufen des Centauri Carbon (Leise, Normal, Sport, Turbo). */
+/** Print speed levels of the Centauri Carbon (Silent, Normal, Sport, Ludicrous). */
 export const SPEED_LEVELS = [50, 100, 130, 160];
 
 const LIMITS = { nozzle: [0, 300], bed: [0, 110], fan: [0, 100] };
 
 /**
- * Auf diesem Drucker (FW V1.4.49) noch nicht erprobte Steuerungen sind nur im Leerlauf erlaubt.
- * Stürzt der Druckerdienst dabei ab, geht so kein laufender Druck verloren.
- * Nach erfolgreichem Test in config.json unter "verifiedControls" eintragen.
+ * Controls not yet tested on this printer (FW V1.4.49) are only allowed while it is idle,
+ * so a crash of the printer service cannot cost a running print.
+ * After a successful test, add them to "verifiedControls" in config.json.
  */
 export const DEFAULT_VERIFIED = ["pause", "resume", "stop", "light"];
 
@@ -27,18 +27,18 @@ const ACTIVE = ["printing", "paused", "pausing"];
 function intInRange(value, [min, max], label) {
   const n = Number(value);
   if (!Number.isInteger(n) || n < min || n > max) {
-    throw new ControlError(400, `${label} muss eine ganze Zahl von ${min} bis ${max} sein`);
+    throw new ControlError(400, `${label} must be a whole number from ${min} to ${max}`);
   }
   return n;
 }
 
 /**
- * Prüft eine Steueranfrage und liefert den SDCP-Befehl { cmd, data }.
- * Wirft ControlError, wenn die Anfrage im aktuellen Zustand nicht erlaubt oder ungültig ist.
+ * Validates a control request and returns the SDCP command { cmd, data }.
+ * Throws ControlError if the request is invalid or not allowed in the current state.
  */
 export function buildControl(action, body, status, verified) {
   const state = status?.state;
-  if (!state) throw new ControlError(503, "Kein Status vom Drucker – Befehl nicht möglich");
+  if (!state) throw new ControlError(503, "No status from the printer – command not possible");
 
   const requireState = (allowed, message) => {
     if (!allowed.includes(state)) throw new ControlError(409, message);
@@ -47,20 +47,20 @@ export function buildControl(action, body, status, verified) {
   let command;
   switch (action) {
     case "pause":
-      requireState(["printing"], "Es läuft kein Druck, der pausiert werden kann");
+      requireState(["printing"], "No print running that could be paused");
       command = { cmd: 129, data: {} };
       break;
     case "resume":
-      requireState(["paused"], "Der Druck ist nicht pausiert");
+      requireState(["paused"], "The print is not paused");
       command = { cmd: 131, data: {} };
       break;
     case "stop":
-      requireState(ACTIVE, "Es läuft kein Druck, der abgebrochen werden kann");
-      if (body?.confirm !== "stop") throw new ControlError(400, 'Abbruch muss mit {"confirm":"stop"} bestätigt werden');
+      requireState(ACTIVE, "No print running that could be stopped");
+      if (body?.confirm !== "stop") throw new ControlError(400, 'Stopping must be confirmed with {"confirm":"stop"}');
       command = { cmd: 130, data: {} };
       break;
     case "light": {
-      if (typeof body?.on !== "boolean") throw new ControlError(400, '"on" muss true oder false sein');
+      if (typeof body?.on !== "boolean") throw new ControlError(400, '"on" must be true or false');
       command = {
         cmd: 403,
         data: { LightStatus: { SecondLight: body.on ? 1 : 0, RgbLight: body.on ? [255, 255, 255] : [0, 0, 0] } },
@@ -68,44 +68,44 @@ export function buildControl(action, body, status, verified) {
       break;
     }
     case "speed": {
-      requireState(["printing", "paused"], "Die Geschwindigkeit lässt sich nur während eines Drucks ändern");
+      requireState(["printing", "paused"], "Speed can only be changed during a print");
       const pct = Number(body?.pct);
-      if (!SPEED_LEVELS.includes(pct)) throw new ControlError(400, `Erlaubte Stufen: ${SPEED_LEVELS.join(", ")}`);
+      if (!SPEED_LEVELS.includes(pct)) throw new ControlError(400, `Allowed levels: ${SPEED_LEVELS.join(", ")}`);
       command = { cmd: 403, data: { PrintSpeedPct: pct } };
       break;
     }
     case "fan": {
       const names = { model: "ModelFan", auxiliary: "AuxiliaryFan", chamber: "BoxFan" };
       const key = names[body?.fan];
-      if (!key) throw new ControlError(400, 'Lüfter muss "model", "auxiliary" oder "chamber" sein');
-      const pct = intInRange(body?.pct, LIMITS.fan, "Lüfterdrehzahl");
+      if (!key) throw new ControlError(400, 'Fan must be "model", "auxiliary" or "chamber"');
+      const pct = intInRange(body?.pct, LIMITS.fan, "Fan speed");
       command = { cmd: 403, data: { TargetFanSpeed: { [key]: pct } } };
       break;
     }
     case "temperature": {
       const targets = {};
-      if (body?.nozzle !== undefined) targets.TempTargetNozzle = intInRange(body.nozzle, LIMITS.nozzle, "Düsentemperatur");
-      if (body?.bed !== undefined) targets.TempTargetHotbed = intInRange(body.bed, LIMITS.bed, "Betttemperatur");
-      if (Object.keys(targets).length === 0) throw new ControlError(400, '"nozzle" und/oder "bed" angeben');
+      if (body?.nozzle !== undefined) targets.TempTargetNozzle = intInRange(body.nozzle, LIMITS.nozzle, "Nozzle temperature");
+      if (body?.bed !== undefined) targets.TempTargetHotbed = intInRange(body.bed, LIMITS.bed, "Bed temperature");
+      if (Object.keys(targets).length === 0) throw new ControlError(400, 'Specify "nozzle" and/or "bed"');
       command = { cmd: 403, data: targets };
       break;
     }
     default:
-      throw new ControlError(404, "Unbekannte Steuerung");
+      throw new ControlError(404, "Unknown control");
   }
 
   if (!verified.includes(action) && state !== "idle") {
     throw new ControlError(
       409,
-      "Diese Steuerung ist auf deinem Drucker noch nicht erprobt und daher nur im Leerlauf erlaubt",
+      "This control has not been tested on your printer yet and is therefore only allowed while idle",
     );
   }
   return command;
 }
 
 /**
- * Schickt Steuerbefehle nacheinander mit Mindestabstand – mehrere Befehle in schneller Folge
- * können die Drucker-Firmware überfordern.
+ * Sends control commands one after another with a minimum gap – several commands in quick
+ * succession can overwhelm the printer firmware.
  */
 export class ControlQueue {
   constructor(printer, { minGapMs = 1000, verified = DEFAULT_VERIFIED } = {}) {
@@ -121,16 +121,16 @@ export class ControlQueue {
     return this.send(action, cmd, data);
   }
 
-  /** Schickt einen bereits geprüften Befehl in die Warteschlange. */
+  /** Queues an already validated command. */
   send(action, cmd, data, allowed = CONTROL_COMMANDS) {
     const task = this.chain.then(async () => {
       const wait = this.lastSentAt + this.minGapMs - Date.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       this.lastSentAt = Date.now();
-      console.log(`[steuerung] ${action} → Cmd ${cmd} ${JSON.stringify(data)}`);
+      console.log(`[control] ${action} → Cmd ${cmd} ${JSON.stringify(data)}`);
       const reply = await this.printer.request(cmd, data, { allowed });
       if (reply.Ack !== undefined && reply.Ack !== 0) {
-        throw new ControlError(409, `Drucker hat abgelehnt (Ack ${reply.Ack})`);
+        throw new ControlError(409, `Printer rejected the command (Ack ${reply.Ack})`);
       }
       return { ok: true, action };
     });

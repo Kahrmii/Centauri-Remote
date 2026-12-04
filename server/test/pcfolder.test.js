@@ -21,37 +21,37 @@ const SAMPLE =
   "; estimated printing time (normal mode) = 1h 2m 3s\n" +
   "; filament_colour = #FF0000;#00FF00\n; filament_type = PLA;PETG\n";
 
-test("Größtes Vorschaubild wird gewählt", () => {
+test("The largest thumbnail is picked", () => {
   const t = extractThumbnail(SAMPLE);
   assert.equal(t.type, "image/png");
   assert.deepEqual(t.data, PNG_BIG);
   assert.equal(extractThumbnail("G28\n"), null);
 });
 
-test("Farben und Zeit aus den Slicer-Kommentaren", () => {
+test("Colors and time from the slicer comments", () => {
   const m = extractMeta(SAMPLE);
   assert.deepEqual(m.colors, [{ color: "#FF0000", type: "PLA" }, { color: "#00FF00", type: "PETG" }]);
   assert.equal(m.estTimeSec, 3723);
   assert.equal(parseDuration("1d 0h 5m"), 86700);
-  assert.equal(parseDuration("unbekannt"), null);
+  assert.equal(parseDuration("unknown"), null);
 });
 
-test("Ordnerliste: nur .gcode direkt im Ordner, keine Pfade nach außen", async () => {
+test("Folder listing: only .gcode directly in the folder, no paths outside", async () => {
   const dir = await mkdtemp(join(tmpdir(), "centauri-pc-"));
-  await writeFile(join(dir, "teil.gcode"), SAMPLE);
-  await writeFile(join(dir, "modell.3mf"), "x");
-  await mkdir(join(dir, "unter.gcode"));
+  await writeFile(join(dir, "part.gcode"), SAMPLE);
+  await writeFile(join(dir, "model.3mf"), "x");
+  await mkdir(join(dir, "sub.gcode"));
   const files = await listGcode(dir);
-  assert.deepEqual(files.map((f) => f.name), ["teil.gcode"]);
+  assert.deepEqual(files.map((f) => f.name), ["part.gcode"]);
 
-  const path = await resolveGcode(dir, "teil.gcode");
+  const path = await resolveGcode(dir, "part.gcode");
   const info = await readGcodeInfo(path);
   assert.equal(info.colors.length, 2);
   assert.deepEqual(info.thumbnail.data, PNG_BIG);
 
-  await assert.rejects(() => resolveGcode(dir, "../teil.gcode"), (e) => e.status === 400);
-  await assert.rejects(() => resolveGcode(dir, "fehlt.gcode"), (e) => e.status === 404);
-  await assert.rejects(() => resolveGcode(dir, "unter.gcode"), (e) => e.status === 404);
-  assert.deepEqual(await listGcode(join(dir, "gibtsnicht")), []);
+  await assert.rejects(() => resolveGcode(dir, "../part.gcode"), (e) => e.status === 400);
+  await assert.rejects(() => resolveGcode(dir, "missing.gcode"), (e) => e.status === 404);
+  await assert.rejects(() => resolveGcode(dir, "sub.gcode"), (e) => e.status === 404);
+  assert.deepEqual(await listGcode(join(dir, "missing-dir")), []);
   await rm(dir, { recursive: true });
 });

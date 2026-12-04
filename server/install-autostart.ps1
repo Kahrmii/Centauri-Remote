@@ -1,8 +1,8 @@
-# Richtet den Centauri-Remote-Server als geplante Aufgabe ein:
-# startet beim Hochfahren (auch ohne Anmeldung), unsichtbar, und wird bei Absturz neu gestartet.
-# Ausführen in einer PowerShell als Administrator:
-#   powershell -ExecutionPolicy Bypass -File E:\VSC\centauri-remote\server\install-autostart.ps1
-# Entfernen:
+﻿# Registers the Centauri Remote server as a scheduled task:
+# starts at boot (even without sign-in), hidden, and is restarted if it crashes.
+# Run in PowerShell as administrator:
+#   powershell -ExecutionPolicy Bypass -File .\install-autostart.ps1   (from the server folder)
+# Remove:
 #   Unregister-ScheduledTask -TaskName CentauriRemote -Confirm:$false
 
 $ErrorActionPreference = "Stop"
@@ -17,7 +17,7 @@ $action = New-ScheduledTaskAction `
     -WorkingDirectory $serverDir
 
 $trigger = New-ScheduledTaskTrigger -AtStartup
-$trigger.Delay = "PT30S" # Netzwerk und Tailscale erst hochkommen lassen
+$trigger.Delay = "PT30S" # let the network and Tailscale come up first
 
 $settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
@@ -25,11 +25,11 @@ $settings = New-ScheduledTaskSettingsSet `
     -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
     -StartWhenAvailable
 
-# S4U: läuft im Hintergrund ohne Fenster und ohne gespeichertes Passwort.
+# S4U: runs in the background without a window and without a stored password.
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U -RunLevel Limited
 
 Register-ScheduledTask -TaskName "CentauriRemote" -Action $action -Trigger $trigger `
     -Settings $settings -Principal $principal -Force | Out-Null
 Start-ScheduledTask -TaskName "CentauriRemote"
 
-Write-Host "Aufgabe 'CentauriRemote' eingerichtet und gestartet. Log: $logDir\server.log"
+Write-Host "Task 'CentauriRemote' registered and started. Log: $logDir\server.log"

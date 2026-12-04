@@ -10,7 +10,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** Parser-Tests plus optionaler Live-Test gegen den lokal laufenden Server (wird sonst übersprungen). */
+/** Parser tests plus optional live tests against the locally running server (skipped otherwise). */
 class PrinterApiTest {
 
     @Test
@@ -42,10 +42,10 @@ class PrinterApiTest {
 
     private fun liveApi(): PrinterApi {
         val config = File("../../server/config.json")
-        assumeTrue("Server-Konfiguration fehlt", config.exists())
+        assumeTrue("Server config missing", config.exists())
         val token = JSONObject(config.readText()).getString("token")
         val api = PrinterApi(ServerSettings("http://127.0.0.1:8790", token))
-        assumeTrue("Server läuft nicht", runCatching { runBlocking { api.fetchStatus() } }.isSuccess)
+        assumeTrue("Server not running", runCatching { runBlocking { api.fetchStatus() } }.isSuccess)
         return api
     }
 
@@ -63,13 +63,13 @@ class PrinterApiTest {
         val api = liveApi()
         var frames = 0
         withTimeoutOrNull(4_000) { api.streamCamera(5) { bytes ->
-            // Jedes Bild muss ein vollständiges JPEG sein.
+            // Every frame must be a complete JPEG.
             assertTrue(bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte())
             assertTrue(bytes[bytes.size - 2] == 0xFF.toByte() && bytes.last() == 0xD9.toByte())
             frames++
         } }
-        // 5 fps über ~4 s, abzüglich Verbindungsaufbau.
-        assertTrue("nur $frames Bilder", frames in 8..25)
+        // 5 fps over ~4 s, minus connection setup.
+        assertTrue("only $frames frames", frames in 8..25)
     }
 
     @Test
@@ -86,16 +86,16 @@ class PrinterApiTest {
     }
 
     /**
-     * Live: Der Server muss unzulässige Befehle selbst abweisen und die Begründung liefern.
-     * Läuft nur während eines Drucks – dann lehnt der Server "Fortsetzen" ab, ohne etwas an den Drucker zu schicken.
+     * Live: the server must reject invalid commands itself and return the reason.
+     * Only runs during a print – then the server rejects "resume" without sending anything to the printer.
      */
     @Test
     fun liveServerRejectsInvalidControl() = runBlocking {
         val api = liveApi()
-        assumeTrue("Nur während eines Drucks", api.fetchStatus().status?.state == "printing")
+        assumeTrue("Only during a print", api.fetchStatus().status?.state == "printing")
         val error = runCatching { api.control("resume") }.exceptionOrNull()
         assertTrue(error is HttpException && error.code == 409)
-        assertEquals("Der Druck ist nicht pausiert", error!!.message)
+        assertEquals("The print is not paused", error!!.message)
     }
 
     private class StopStream : RuntimeException()

@@ -27,7 +27,7 @@ import de.kahrmii.centauriremote.MainViewModel
 import de.kahrmii.centauriremote.data.PrinterApi
 import de.kahrmii.centauriremote.data.ServerSettings
 
-/** Unten zwei Bereiche: Drucker (Status, Kamera, Steuerung) und Dateien (Upload, Druckstart). */
+/** Two tabs at the bottom: Printer (status, camera, controls) and Files (upload, print start). */
 @Composable
 fun HomeScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -47,13 +47,13 @@ fun HomeScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
                     selected = tab == 0,
                     onClick = { tab = 0 },
                     icon = { Icon(Icons.Filled.Print, contentDescription = null) },
-                    label = { Text("Drucker") },
+                    label = { Text("Printer") },
                 )
                 NavigationBarItem(
                     selected = tab == 1,
                     onClick = { tab = 1 },
                     icon = { Icon(Icons.Filled.Folder, contentDescription = null) },
-                    label = { Text("Dateien") },
+                    label = { Text("Files") },
                 )
             }
         },

@@ -23,7 +23,7 @@ class FilesTest {
     fun parsesCanvas() {
         assertEquals(3, canvas.trays.size)
         assertEquals("PLA Basic", canvas.trays[0].name)
-        assertNull(canvas.trays[1].name) // leerer Name → null
+        assertNull(canvas.trays[1].name) // empty name → null
         assertFalse(canvas.trays[2].loaded)
     }
 
@@ -31,7 +31,7 @@ class FilesTest {
     fun suggestsNearestLoadedTray() {
         assertEquals(1, suggestTray("#000000", canvas.trays)?.trayId)
         assertEquals(0, suggestTray("#EEEEEE", canvas.trays)?.trayId)
-        // Rot passt am besten zu A3, das ist aber leer – also nicht vorschlagen.
+        // Red matches A3 best, but it is empty – so don't suggest it.
         assertTrue(suggestTray("#FF0000", canvas.trays)?.trayId != 2)
         assertEquals(0, suggestTray(null, canvas.trays)?.trayId)
     }
@@ -50,7 +50,7 @@ class FilesTest {
             {"connected":true,"status":{"state":"complete"},"verifiedControls":[],
              "transfer":{"id":"x","name":"a.gcode","source":"pc","phase":"sending","sentBytes":50,"totalBytes":200,"error":null}}
         """)
-        assertTrue(snap.idle) // nach einem fertigen Druck ist der Drucker frei
+        assertTrue(snap.idle) // after a finished print the printer is free
         assertTrue(snap.canUse("upload"))
         assertTrue(snap.transfer!!.running)
         assertEquals(0.25f, snap.transfer!!.fraction!!, 0.001f)
@@ -65,14 +65,14 @@ class FilesTest {
         assertEquals(listOf("a.gcode"), files.map { it.name })
     }
 
-    /** Live gegen den lokalen Server: PC-Ordner lesen (reine Leseabfrage, nichts geht an den Drucker). */
+    /** Live against the local server: read the PC folder (read-only, nothing goes to the printer). */
     @Test
     fun livePcFolder(): Unit = runBlocking {
         val config = File("../../server/config.json")
         assumeTrue(config.exists())
         val api = PrinterApi(ServerSettings("http://127.0.0.1:8790", JSONObject(config.readText()).getString("token")))
         val list = runCatching { api.pcFiles() }.getOrNull()
-        assumeTrue("Server läuft nicht", list != null)
+        assumeTrue("Server not running", list != null)
         assertTrue(list!!.folder.isNotBlank())
         list.files.firstOrNull()?.let { f ->
             val info = api.pcInfo(f.name)

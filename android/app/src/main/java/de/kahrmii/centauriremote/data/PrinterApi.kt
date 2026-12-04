@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 
 class HttpException(val code: Int, message: String) : IOException(message)
 
-/** Zugriff auf den Centauri-Remote-Server auf dem PC. */
+/** Access to the Centauri Remote server on the PC. */
 class PrinterApi(private val settings: ServerSettings) {
 
     private fun request(path: String, jsonBody: JSONObject? = null): Request =
@@ -33,8 +33,8 @@ class PrinterApi(private val settings: ServerSettings) {
             .build()
 
     /**
-     * Steuerbefehl an den Drucker (pause, resume, stop, light, speed, fan, temperature).
-     * Bei Ablehnung wirft er eine HttpException mit der Begründung des Servers.
+     * Control command to the printer (pause, resume, stop, light, speed, fan, temperature).
+     * If rejected, throws an HttpException with the server's reason.
      */
     suspend fun control(action: String, body: JSONObject = JSONObject()) = withContext(Dispatchers.IO) {
         execute(client.newCall(request("/api/control/$action", body))) { }
@@ -48,7 +48,7 @@ class PrinterApi(private val settings: ServerSettings) {
         execute(client.newCall(request(path, body))) { JSONObject(it.body!!.string().ifBlank { "{}" }) }
     }
 
-    /** Bild o. Ä. als Bytes (null, wenn es keins gibt). */
+    /** Image or similar as bytes (null if there is none). */
     suspend fun fetchBytes(path: String): ByteArray? = withContext(Dispatchers.IO) {
         try {
             execute(client.newCall(request(path))) { it.body!!.bytes() }
@@ -63,19 +63,19 @@ class PrinterApi(private val settings: ServerSettings) {
     suspend fun pcFiles(): PcFileList = FilesParser.pcFiles(getJson("/api/pcfiles"))
     suspend fun pcInfo(name: String): PcFileInfo = FilesParser.pcInfo(getJson("/api/pcfiles/info?name=${enc(name)}"))
 
-    /** Datei aus dem PC-Ordner an den Drucker schicken (läuft danach auf dem Server weiter). */
+    /** Send a file from the PC folder to the printer (continues on the server afterwards). */
     suspend fun sendPcFile(name: String) {
         postJson("/api/pcfiles/send", JSONObject().put("name", name))
     }
 
-    /** Druck starten – der Server prüft Zustand, Datei und Fachzuordnung. */
+    /** Start a print – the server checks state, file and tray mapping. */
     suspend fun startPrint(body: JSONObject) {
         postJson("/api/print/start", body.put("confirm", "start"))
     }
 
     /**
-     * Datei vom Handy hochladen. Der Server nimmt sie an und schickt sie danach selbst an den Drucker
-     * (Fortschritt dann über Snapshot.transfer).
+     * Upload a file from the phone. The server accepts it and then sends it to the printer itself
+     * (progress then via Snapshot.transfer).
      */
     suspend fun uploadFile(name: String, size: Long, open: () -> InputStream, onProgress: (Float) -> Unit) =
         withContext(Dispatchers.IO) {
@@ -104,21 +104,21 @@ class PrinterApi(private val settings: ServerSettings) {
             execute(uploadClient.newCall(req)) { }
         }
 
-    /** Einmaliger Statusabruf – auch zum Testen der Verbindung. */
+    /** One-off status request – also used to test the connection. */
     suspend fun fetchStatus(): Snapshot = withContext(Dispatchers.IO) {
         execute(client.newCall(request("/api/status"))) { response ->
             SnapshotParser.parse(response.body!!.string())
         }
     }
 
-    /** Liest den Live-Status (Server-Sent Events), bis die Coroutine abgebrochen wird. */
+    /** Reads the live status (server-sent events) until the coroutine is cancelled. */
     suspend fun streamStatus(onSnapshot: (Snapshot) -> Unit) = withContext(Dispatchers.IO) {
         execute(streamClient.newCall(request("/api/events"))) { response ->
             val reader = response.body!!.source()
             val data = StringBuilder()
             while (true) {
-                ensureActive() // Empfänger: CoroutineScope von withContext
-                val line = reader.readUtf8Line() ?: throw IOException("Stream beendet")
+                ensureActive() // receiver: CoroutineScope of withContext
+                val line = reader.readUtf8Line() ?: throw IOException("Stream ended")
                 when {
                     line.startsWith("data:") -> data.append(line.removePrefix("data:").trim())
                     line.isEmpty() && data.isNotEmpty() -> {
@@ -130,16 +130,16 @@ class PrinterApi(private val settings: ServerSettings) {
         }
     }
 
-    /** Liest den MJPEG-Kamerastrom und liefert jedes JPEG-Bild als Bytes. */
+    /** Reads the MJPEG camera stream and delivers each JPEG frame as bytes. */
     suspend fun streamCamera(fps: Int, onFrame: (ByteArray) -> Unit) = withContext(Dispatchers.IO) {
         execute(streamClient.newCall(request("/api/camera?fps=$fps"))) { response ->
             val input = DataInputStream(response.body!!.byteStream().buffered(64 * 1024))
             while (true) {
-                ensureActive() // Empfänger: CoroutineScope von withContext
+                ensureActive() // receiver: CoroutineScope of withContext
                 var length = -1
-                // Teil-Header lesen bis zur Leerzeile.
+                // Read part headers up to the blank line.
                 while (true) {
-                    val line = input.readAsciiLine() ?: throw IOException("Kamerastrom beendet")
+                    val line = input.readAsciiLine() ?: throw IOException("Camera stream ended")
                     if (line.startsWith("Content-Length:", ignoreCase = true)) {
                         length = line.substringAfter(':').trim().toInt()
                     } else if (line.isEmpty() && length >= 0) break
@@ -151,7 +151,7 @@ class PrinterApi(private val settings: ServerSettings) {
         }
     }
 
-    /** Führt einen Aufruf aus und bricht ihn ab, sobald die Coroutine abgebrochen wird. */
+    /** Executes a call and cancels it as soon as the coroutine is cancelled. */
     private suspend fun <T> execute(call: Call, block: (Response) -> T): T {
         val handle = currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
         try {
@@ -160,9 +160,9 @@ class PrinterApi(private val settings: ServerSettings) {
                     val serverMessage = runCatching { JSONObject(response.body!!.string()).optString("error") }
                         .getOrNull()?.takeIf { it.isNotBlank() }
                     val msg = when (response.code) {
-                        401 -> "Token ungültig"
-                        403 -> "Zugriff verweigert – nur über Tailscale erlaubt"
-                        else -> serverMessage ?: "Serverfehler (HTTP ${response.code})"
+                        401 -> "Invalid token"
+                        403 -> "Access denied – only allowed via Tailscale"
+                        else -> serverMessage ?: "Server error (HTTP ${response.code})"
                     }
                     throw HttpException(response.code, msg)
                 }
@@ -181,7 +181,7 @@ class PrinterApi(private val settings: ServerSettings) {
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
 
-        // Der Server schickt mindestens alle 15 s ein Lebenszeichen.
+        // The server sends a keep-alive at least every 15 s.
         private val streamClient = client.newBuilder()
             .readTimeout(40, TimeUnit.SECONDS)
             .build()

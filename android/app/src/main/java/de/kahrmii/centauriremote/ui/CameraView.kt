@@ -41,8 +41,8 @@ import kotlinx.coroutines.delay
 private const val CAMERA_FPS = 5
 
 /**
- * Livebild der Druckerkamera. Startet erst auf Antippen, damit unterwegs kein Datenvolumen
- * verbraucht wird, solange man nur auf den Status schaut.
+ * Live image of the printer camera. Only starts when tapped, so no mobile data is used
+ * while you just check the status.
  */
 @Composable
 fun CameraView(api: PrinterApi?, modifier: Modifier = Modifier) {
@@ -64,7 +64,7 @@ fun CameraView(api: PrinterApi?, modifier: Modifier = Modifier) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: "Kamera nicht erreichbar"
+                error = e.message ?: "Camera not reachable"
             }
             delay(3_000)
         }
@@ -80,22 +80,22 @@ fun CameraView(api: PrinterApi?, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         frame?.let {
-            Image(it, contentDescription = "Kamerabild", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            Image(it, contentDescription = "Camera image", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
         }
         when {
             !running -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalIconButton(onClick = { running = true }, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = "Kamera starten")
+                    Icon(Icons.Filled.PlayArrow, contentDescription = "Start camera")
                 }
-                Text("Kamera antippen zum Starten", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+                Text("Tap to start the camera", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
             }
             error != null -> Text(error!!, color = Color.White, modifier = Modifier.padding(16.dp))
-            frame == null -> Text("Verbinde mit Kamera …", color = Color.White.copy(alpha = 0.8f))
+            frame == null -> Text("Connecting to camera …", color = Color.White.copy(alpha = 0.8f))
         }
         if (running) {
             Icon(
                 Icons.Filled.Stop,
-                contentDescription = "Kamera stoppen",
+                contentDescription = "Stop camera",
                 tint = Color.White.copy(alpha = 0.7f),
                 modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).size(22.dp),
             )

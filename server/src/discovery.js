@@ -1,7 +1,7 @@
 import dgram from "node:dgram";
 import os from "node:os";
 
-/** Alle IPv4-LAN-Adressen dieses PCs (ohne Loopback, Tailscale, Link-Local). */
+/** All IPv4 LAN addresses of this PC (excluding loopback, Tailscale, link-local). */
 function lanAddresses() {
   const result = [];
   for (const [name, list] of Object.entries(os.networkInterfaces())) {
@@ -22,8 +22,8 @@ function broadcastOf(address, netmask) {
 }
 
 /**
- * Sucht Centauri-Drucker per SDCP-Discovery ("M99999" an UDP 3000).
- * Liefert die Antworten der Drucker (Data-Objekt mit MainboardIP, MainboardID, ...).
+ * Finds Centauri printers via SDCP discovery ("M99999" to UDP 3000).
+ * Returns the printers' replies (Data object with MainboardIP, MainboardID, ...).
  */
 export async function discoverPrinters({ interfaceIp = "", timeoutMs = 3000 } = {}) {
   const targets = interfaceIp
@@ -42,7 +42,7 @@ export async function discoverPrinters({ interfaceIp = "", timeoutMs = 3000 } = 
             try {
               const data = JSON.parse(msg.toString()).Data;
               if (data?.MainboardIP) found.set(data.MainboardID ?? data.MainboardIP, data);
-            } catch { /* keine SDCP-Antwort */ }
+            } catch { /* not an SDCP reply */ }
           });
           socket.bind(0, address, () => {
             socket.setBroadcast(true);
