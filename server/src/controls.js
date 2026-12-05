@@ -16,9 +16,11 @@ const LIMITS = { nozzle: [0, 300], bed: [0, 110], fan: [0, 100] };
 export const DEFAULT_VERIFIED = ["pause", "resume", "stop", "light"];
 
 export class ControlError extends Error {
-  constructor(status, message) {
+  /** extra: additional fields for the JSON error reply (e.g. a machine-readable code). */
+  constructor(status, message, extra = null) {
     super(message);
     this.status = status;
+    this.extra = extra;
   }
 }
 

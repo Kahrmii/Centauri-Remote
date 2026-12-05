@@ -13,6 +13,7 @@ import de.kahrmii.centauriremote.data.CanvasStatus
 import de.kahrmii.centauriremote.data.FileDetail
 import de.kahrmii.centauriremote.data.PcFile
 import de.kahrmii.centauriremote.data.PrinterFile
+import de.kahrmii.centauriremote.data.PrinterMismatchException
 import de.kahrmii.centauriremote.data.Transfer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +72,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _phoneUpload = MutableStateFlow<Pair<String, Float>?>(null)
     /** Upload from the phone to the server: file name and fraction 0..1 (then Snapshot.transfer takes over). */
     val phoneUpload: StateFlow<Pair<String, Float>?> = _phoneUpload.asStateFlow()
+
+    /** A file sliced for another printer, waiting for "send anyway" or "cancel". */
+    data class MismatchPrompt(val name: String, val slicedFor: String, val printer: String?, val uploadId: String?)
+
+    private val _mismatch = MutableStateFlow<MismatchPrompt?>(null)
+    val mismatch: StateFlow<MismatchPrompt?> = _mismatch.asStateFlow()
 
     private var streamJob: Job? = null
     private var foreground = false
@@ -171,14 +178,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun sendPcFile(name: String) {
+    fun sendPcFile(name: String, force: Boolean = false) {
         val current = api ?: return
         viewModelScope.launch {
             try {
-                current.sendPcFile(name)
+                current.sendPcFile(name, force)
                 _messages.emit("Sending \"$name\" to the printer")
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: PrinterMismatchException) {
+                _mismatch.value = MismatchPrompt(name, e.slicedFor, e.printer, uploadId = null)
             } catch (e: Exception) {
                 _messages.emit(describe(e))
             }
@@ -206,12 +215,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _messages.emit("Uploaded – \"$name\" is now going to the printer")
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: PrinterMismatchException) {
+                _mismatch.value = MismatchPrompt(_phoneUpload.value?.first ?: "File", e.slicedFor, e.printer, e.uploadId)
             } catch (e: Exception) {
                 _messages.emit(describe(e))
             } finally {
                 _phoneUpload.value = null
             }
         }
+    }
+
+    /** "Send anyway" for a file sliced for another printer. */
+    fun confirmMismatch() {
+        val prompt = _mismatch.value ?: return
+        _mismatch.value = null
+        if (prompt.uploadId == null) return sendPcFile(prompt.name, force = true)
+        val current = api ?: return
+        viewModelScope.launch {
+            try {
+                current.confirmUpload(prompt.uploadId)
+                _messages.emit("\"${prompt.name}\" is now going to the printer")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _messages.emit(describe(e))
+            }
+        }
+    }
+
+    fun dismissMismatch() {
+        _mismatch.value = null
     }
 
     /** Details and (with Canvas) trays for the start dialog. */

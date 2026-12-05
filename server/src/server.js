@@ -17,7 +17,7 @@ import {
   printerPath,
 } from "./printjobs.js";
 import { TransferManager } from "./transfer.js";
-import { ensureFolder, listGcode, readGcodeInfo, resolveGcode } from "./pcfolder.js";
+import { ensureFolder, fitsPrinter, listGcode, readGcodeInfo, resolveGcode } from "./pcfolder.js";
 import { createWriteStream } from "node:fs";
 import { mkdir, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -148,7 +148,53 @@ async function proxyPrinterImage(res, ref) {
   res.end(Buffer.from(await upstream.arrayBuffer()));
 }
 
-/** Upload from the phone: raw file content in the body, name as ?name=… */
+/** Model name the printer reports, e.g. "Centauri Carbon". */
+function printerModel() {
+  return printer.printerInfo?.model ?? null;
+}
+
+/**
+ * Stops a file that was sliced for a different printer, unless the user confirmed it (force).
+ * Files that name no printer pass – most slicers write one, so the check catches the usual mistakes.
+ */
+function checkSlicedFor(slicedFor, force, extra = {}) {
+  if (force || fitsPrinter(slicedFor, printerModel()) !== false) return;
+  throw new ControlError(
+    409,
+    `This file was sliced for "${slicedFor}", not for the ${printerModel()}`,
+    { code: "printer_mismatch", slicedFor, printer: printerModel(), ...extra },
+  );
+}
+
+// Phone uploads stopped by checkSlicedFor wait here so a confirmation needs no second upload.
+const HELD_MS = 10 * 60_000;
+const heldUploads = new Map(); // id → { tmp, name, size, timer }
+
+function holdUpload(tmp, name, size) {
+  const id = randomUUID();
+  const timer = setTimeout(() => {
+    heldUploads.delete(id);
+    unlink(tmp).catch(() => {});
+  }, HELD_MS);
+  timer.unref();
+  heldUploads.set(id, { tmp, name, size, timer });
+  return id;
+}
+
+/** Sends a held upload after the user confirmed it. */
+function confirmUpload(id) {
+  const held = heldUploads.get(id);
+  if (!held) throw new ControlError(404, "Upload expired – please upload the file again");
+  requireTested("upload");
+  const job = transfers.begin(held.name, "phone", held.size);
+  heldUploads.delete(id);
+  clearTimeout(held.timer);
+  detailCache.delete(held.name);
+  transfers.send(held.tmp, { deleteAfter: true }).catch(() => {});
+  return job;
+}
+
+/** Upload from the phone: raw file content in the body, name as ?name=… (&force=1 skips the printer check). */
 async function receiveUpload(req, url) {
   const name = checkGcodeName(url.searchParams.get("name"));
   requireTested("upload");
@@ -177,6 +223,12 @@ async function receiveUpload(req, url) {
     transfers.fail(err);
     await unlink(tmp).catch(() => {});
     throw new ControlError(400, err.message);
+  }
+  const { slicedFor } = await readGcodeInfo(tmp);
+  if (url.searchParams.get("force") !== "1" && fitsPrinter(slicedFor, printerModel()) === false) {
+    const uploadId = holdUpload(tmp, name, length);
+    transfers.cancel();
+    checkSlicedFor(slicedFor, false, { uploadId });
   }
   // From here the transfer to the printer runs in the background; the app follows it via "transfer".
   detailCache.delete(name);
@@ -267,6 +319,11 @@ const routes = {
 
   "POST /api/files/upload": async (req, res, url) => sendJson(res, 202, await receiveUpload(req, url)),
 
+  "POST /api/files/upload/confirm": async (req, res) => {
+    const { uploadId } = await readJsonBody(req);
+    sendJson(res, 202, confirmUpload(String(uploadId ?? "")));
+  },
+
   "GET /api/canvas": async (req, res) => sendJson(res, 200, await canvasStatus()),
 
   "GET /api/transfer": (req, res) => sendJson(res, 200, { transfer: transfers.current }),
@@ -277,7 +334,12 @@ const routes = {
   "GET /api/pcfiles/info": async (req, res, url) => {
     const path = await resolveGcode(config.gcodeFolder, url.searchParams.get("name"));
     const { thumbnail, ...info } = await readGcodeInfo(path);
-    sendJson(res, 200, { ...info, hasThumbnail: Boolean(thumbnail) });
+    sendJson(res, 200, {
+      ...info,
+      hasThumbnail: Boolean(thumbnail),
+      printer: printerModel(),
+      fitsPrinter: fitsPrinter(info.slicedFor, printerModel()),
+    });
   },
 
   "GET /api/pcfiles/thumbnail": async (req, res, url) => {
@@ -289,9 +351,10 @@ const routes = {
   },
 
   "POST /api/pcfiles/send": async (req, res) => {
-    const { name } = await readJsonBody(req);
+    const { name, force } = await readJsonBody(req);
     const path = await resolveGcode(config.gcodeFolder, name);
     requireTested("upload");
+    checkSlicedFor((await readGcodeInfo(path)).slicedFor, force === true);
     const job = transfers.begin(name, "pc");
     detailCache.delete(name);
     transfers.send(path).catch(() => {});
@@ -370,7 +433,7 @@ const server = http.createServer(async (req, res) => {
     await handler(req, res, url);
   } catch (err) {
     console.warn(`[http] ${req.method} ${url.pathname}:`, err.message);
-    if (!res.headersSent) sendJson(res, err instanceof ControlError ? err.status : 502, { error: err.message });
+    if (!res.headersSent) sendJson(res, err instanceof ControlError ? err.status : 502, { error: err.message, ...(err.extra ?? {}) });
     else res.end();
   }
 });

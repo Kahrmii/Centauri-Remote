@@ -28,6 +28,18 @@ class FilesTest {
     }
 
     @Test
+    fun readsPrinterCheckOfPcFile() {
+        val wrong = FilesParser.pcInfo(
+            JSONObject("""{"colors":[],"estTimeSec":null,"hasThumbnail":false,"slicedFor":"Elegoo Centauri Carbon 2","printer":"Centauri Carbon","fitsPrinter":false}"""),
+        )
+        assertEquals(false, wrong.fitsPrinter)
+        assertEquals("Elegoo Centauri Carbon 2", wrong.slicedFor)
+        val unknown = FilesParser.pcInfo(JSONObject("""{"colors":[],"hasThumbnail":false,"slicedFor":null,"fitsPrinter":null}"""))
+        assertNull(unknown.fitsPrinter)
+        assertNull(unknown.slicedFor)
+    }
+
+    @Test
     fun suggestsNearestLoadedTray() {
         assertEquals(1, closestTray("#000000", canvas.trays)?.trayId)
         assertEquals(0, closestTray("#EEEEEE", canvas.trays)?.trayId)

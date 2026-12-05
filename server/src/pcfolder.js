@@ -6,7 +6,7 @@ import { ControlError } from "./controls.js";
 import { checkGcodeName } from "./printjobs.js";
 
 const HEAD_BYTES = 2 * 1024 * 1024;
-const TAIL_BYTES = 128 * 1024;
+const TAIL_BYTES = 256 * 1024; // Orca/Elegoo write their config block (printer_model …) at the end
 
 export async function ensureFolder(folder) {
   await mkdir(folder, { recursive: true });
@@ -87,7 +87,39 @@ export function extractMeta(text) {
   return {
     colors: colors.map((color, i) => ({ color, type: typeList[i] ?? null })),
     estTimeSec: time ? parseDuration(time) : null,
+    slicedFor: extractPrinterModel(text),
   };
+}
+
+/**
+ * Printer the file was sliced for, from the slicer comments:
+ * Orca/Elegoo/Bambu/Prusa "; printer_model = …", Cura ";TARGET_MACHINE.NAME:…",
+ * otherwise the printer profile name ("; printer_settings_id = Elegoo Centauri Carbon 0.4 nozzle").
+ */
+export function extractPrinterModel(text) {
+  const clean = (v) => v?.trim().replace(/^"(.*)"$/, "$1").trim() || null;
+  return (
+    clean(text.match(/^;\s*printer_model\s*=\s*(.+)$/im)?.[1]) ??
+    clean(text.match(/^;\s*TARGET_MACHINE\.NAME\s*:\s*(.+)$/im)?.[1]) ??
+    clean(text.match(/^;\s*printer_settings_id\s*=\s*(.+)$/im)?.[1])
+  );
+}
+
+const normalizeModel = (name) =>
+  String(name)
+    .toLowerCase()
+    .replace(/\s+\d+(\.\d+)?\s*(mm)?\s*nozzle.*$/, "")
+    .replace(/^elegoo\s+/, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * Does the file fit the printer? true / false, null if the file names no printer.
+ * Exact model match: "Centauri Carbon 2" or "Centauri" are different printers than "Centauri Carbon".
+ */
+export function fitsPrinter(slicedFor, printerModel) {
+  if (!slicedFor || !printerModel) return null;
+  return normalizeModel(slicedFor) === normalizeModel(printerModel);
 }
 
 /** "1d 2h 3m 4s" → seconds */

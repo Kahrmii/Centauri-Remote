@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { extractMeta, extractThumbnail, listGcode, parseDuration, readGcodeInfo, resolveGcode } from "../src/pcfolder.js";
+import { extractMeta, extractThumbnail, listGcode, parseDuration, readGcodeInfo, resolveGcode, extractPrinterModel, fitsPrinter } from "../src/pcfolder.js";
 
 const PNG_SMALL = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 const PNG_BIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 9, 9, 9, 9, 9, 9]);
@@ -54,4 +54,21 @@ test("Folder listing: only .gcode directly in the folder, no paths outside", asy
   await assert.rejects(() => resolveGcode(dir, "sub.gcode"), (e) => e.status === 404);
   assert.deepEqual(await listGcode(join(dir, "missing-dir")), []);
   await rm(dir, { recursive: true });
+});
+
+test("Printer the file was sliced for: Orca/Elegoo, Cura, profile name", () => {
+  assert.equal(extractPrinterModel("G1 X0\n; CONFIG_BLOCK_START\n; printer_model = Elegoo Centauri Carbon\n"), "Elegoo Centauri Carbon");
+  assert.equal(extractPrinterModel(";FLAVOR:Marlin\n;TARGET_MACHINE.NAME:Creality Ender-3\n"), "Creality Ender-3");
+  assert.equal(extractPrinterModel('; printer_settings_id = "Elegoo Centauri Carbon 0.4 nozzle"\n'), "Elegoo Centauri Carbon 0.4 nozzle");
+  assert.equal(extractPrinterModel("G28\nG1 X10\n"), null);
+});
+
+test("Model check: exact model, other Centauri variants do not fit", () => {
+  assert.equal(fitsPrinter("Elegoo Centauri Carbon", "Centauri Carbon"), true);
+  assert.equal(fitsPrinter("Elegoo Centauri Carbon 0.4 nozzle", "Centauri Carbon"), true);
+  assert.equal(fitsPrinter("Elegoo Centauri Carbon 2", "Centauri Carbon"), false);
+  assert.equal(fitsPrinter("Elegoo Centauri", "Centauri Carbon"), false);
+  assert.equal(fitsPrinter("Bambu Lab X1 Carbon", "Centauri Carbon"), false);
+  assert.equal(fitsPrinter(null, "Centauri Carbon"), null);
+  assert.equal(fitsPrinter("Elegoo Centauri Carbon", null), null);
 });

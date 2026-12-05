@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -68,6 +70,7 @@ fun FilesScreen(viewModel: MainViewModel, api: PrinterApi?) {
     val files by viewModel.files.collectAsStateWithLifecycle()
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val phoneUpload by viewModel.phoneUpload.collectAsStateWithLifecycle()
+    val mismatch by viewModel.mismatch.collectAsStateWithLifecycle()
     var startName by rememberSaveable { mutableStateOf<String?>(null) }
     var sendName by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -158,11 +161,26 @@ fun FilesScreen(viewModel: MainViewModel, api: PrinterApi?) {
             api = api,
             name = name,
             enabled = canUpload,
-            onSend = {
-                viewModel.sendPcFile(name)
+            onSend = { force ->
+                viewModel.sendPcFile(name, force)
                 sendName = null
             },
             onDismiss = { sendName = null },
+        )
+    }
+    mismatch?.let { m ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissMismatch,
+            icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Different printer") },
+            text = {
+                Text(
+                    "\"${prettyFilename(m.name)}\" was sliced for the ${m.slicedFor}, not for the ${m.printer ?: "Centauri Carbon"}. " +
+                        "Printing it can damage the printer (size, temperatures, start code). Send it anyway?",
+                )
+            },
+            confirmButton = { TextButton(onClick = viewModel::confirmMismatch) { Text("Send anyway", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { Button(onClick = viewModel::dismissMismatch) { Text("Cancel") } },
         )
     }
 }
@@ -245,7 +263,7 @@ private fun PcFileRow(api: PrinterApi?, file: PcFile, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SendPcFileDialog(api: PrinterApi?, name: String, enabled: Boolean, onSend: () -> Unit, onDismiss: () -> Unit) {
+private fun SendPcFileDialog(api: PrinterApi?, name: String, enabled: Boolean, onSend: (force: Boolean) -> Unit, onDismiss: () -> Unit) {
     val info by produceState<PcFileInfo?>(null, api, name) { value = runCatching { api?.pcInfo(name) }.getOrNull() }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -257,6 +275,16 @@ private fun SendPcFileDialog(api: PrinterApi?, name: String, enabled: Boolean, o
                 info?.let { i ->
                     i.estTimeSec?.let { Text("Print time (slicer): ${formatDuration(it)}") }
                     if (i.colors.isNotEmpty()) ColorDots(i.colors)
+                    if (i.fitsPrinter == false) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Sliced for the ${i.slicedFor}, not for the ${i.printer ?: "Centauri Carbon"}.",
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
                 }
                 Text(
                     if (enabled) "The file will then be on the printer and can be started from there."
@@ -266,7 +294,10 @@ private fun SendPcFileDialog(api: PrinterApi?, name: String, enabled: Boolean, o
                 )
             }
         },
-        confirmButton = { Button(onClick = onSend, enabled = enabled) { Text("Send") } },
+        confirmButton = {
+            val mismatch = info?.fitsPrinter == false
+            Button(onClick = { onSend(mismatch) }, enabled = enabled) { Text(if (mismatch) "Send anyway" else "Send") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

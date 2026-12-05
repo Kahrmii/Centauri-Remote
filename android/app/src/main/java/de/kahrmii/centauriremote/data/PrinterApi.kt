@@ -20,7 +20,18 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
-class HttpException(val code: Int, message: String) : IOException(message)
+open class HttpException(val code: Int, message: String) : IOException(message)
+
+/**
+ * The file was sliced for a different printer. [uploadId] is set for phone uploads:
+ * the server keeps the file for a few minutes, [PrinterApi.confirmUpload] then sends it without uploading again.
+ */
+class PrinterMismatchException(
+    message: String,
+    val slicedFor: String,
+    val printer: String?,
+    val uploadId: String?,
+) : HttpException(409, message)
 
 /** Access to the Centauri Remote server on the PC. */
 class PrinterApi(private val settings: ServerSettings) {
@@ -64,8 +75,13 @@ class PrinterApi(private val settings: ServerSettings) {
     suspend fun pcInfo(name: String): PcFileInfo = FilesParser.pcInfo(getJson("/api/pcfiles/info?name=${enc(name)}"))
 
     /** Send a file from the PC folder to the printer (continues on the server afterwards). */
-    suspend fun sendPcFile(name: String) {
-        postJson("/api/pcfiles/send", JSONObject().put("name", name))
+    suspend fun sendPcFile(name: String, force: Boolean = false) {
+        postJson("/api/pcfiles/send", JSONObject().put("name", name).put("force", force))
+    }
+
+    /** Sends a phone upload the server held back because of [PrinterMismatchException]. */
+    suspend fun confirmUpload(uploadId: String) {
+        postJson("/api/files/upload/confirm", JSONObject().put("uploadId", uploadId))
     }
 
     /** Start a print – the server checks state, file and tray mapping. */
@@ -157,8 +173,16 @@ class PrinterApi(private val settings: ServerSettings) {
         try {
             return call.execute().use { response ->
                 if (!response.isSuccessful) {
-                    val serverMessage = runCatching { JSONObject(response.body!!.string()).optString("error") }
-                        .getOrNull()?.takeIf { it.isNotBlank() }
+                    val error = runCatching { JSONObject(response.body!!.string()) }.getOrNull()
+                    val serverMessage = error?.optString("error")?.takeIf { it.isNotBlank() }
+                    if (response.code == 409 && error?.optString("code") == "printer_mismatch") {
+                        throw PrinterMismatchException(
+                            serverMessage ?: "File sliced for a different printer",
+                            slicedFor = error.optString("slicedFor"),
+                            printer = error.optString("printer").takeIf { it.isNotBlank() },
+                            uploadId = error.optString("uploadId").takeIf { it.isNotBlank() },
+                        )
+                    }
                     val msg = when (response.code) {
                         401 -> "Invalid token"
                         403 -> "Access denied – only allowed via Tailscale"

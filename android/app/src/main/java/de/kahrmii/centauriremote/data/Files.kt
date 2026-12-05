@@ -23,7 +23,15 @@ data class FileDetail(
     val colors: List<FileColor>,
 )
 
-data class PcFileInfo(val colors: List<FileColor>, val estTimeSec: Long?, val hasThumbnail: Boolean)
+/** [fitsPrinter]: false if the slicer comments name a different printer, null if they name none. */
+data class PcFileInfo(
+    val colors: List<FileColor>,
+    val estTimeSec: Long?,
+    val hasThumbnail: Boolean,
+    val slicedFor: String? = null,
+    val printer: String? = null,
+    val fitsPrinter: Boolean? = null,
+)
 
 data class Tray(
     val trayId: Int,
@@ -95,6 +103,9 @@ object FilesParser {
         colors = parseColors(json.optJSONArray("colors")),
         estTimeSec = json.longOrNull("estTimeSec"),
         hasThumbnail = json.optBoolean("hasThumbnail"),
+        slicedFor = json.str("slicedFor"),
+        printer = json.str("printer"),
+        fitsPrinter = if (json.isNull("fitsPrinter") || !json.has("fitsPrinter")) null else json.optBoolean("fitsPrinter"),
     )
 
     fun canvas(json: JSONObject): CanvasStatus = CanvasStatus(

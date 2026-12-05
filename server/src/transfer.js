@@ -72,6 +72,13 @@ export class TransferManager extends EventEmitter {
     return this.current;
   }
 
+  /** Drops the current transfer without an error (e.g. an upload held for confirmation). */
+  cancel() {
+    if (!this.current) return;
+    this.current = null;
+    this.#emit(true);
+  }
+
   fail(error) {
     if (!this.current) return;
     Object.assign(this.current, { phase: "error", error: error.message, finishedAt: Date.now() });

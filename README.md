@@ -27,6 +27,15 @@ start). Use "Export G-code" in the slicer and save the file there – you can th
 and start it from anywhere. The server reads thumbnail, colors and print time from the slicer comments
 in the G-code.
 
+### Printer check
+
+Before a file goes to the printer (PC folder or upload from the phone), the server reads which printer
+it was sliced for (`; printer_model = …` from Orca/Elegoo/Bambu/Prusa, `;TARGET_MACHINE.NAME:` from Cura,
+otherwise `; printer_settings_id`) and compares it with the model the printer reports. Only the exact
+model fits – "Centauri Carbon 2" or "Centauri" do not. On a mismatch the app warns and sends the file
+only after "Send anyway"; a phone upload is kept on the PC for 10 minutes, so it is not uploaded twice.
+Files that name no printer pass. Files that are already on the printer cannot be checked.
+
 ### Tested and untested controls
 
 Untested controls are **only allowed while the printer is idle**. If the printer service crashes on one
@@ -91,11 +100,12 @@ npm start
 | `POST /api/control/temperature` | `{"nozzle": 210, "bed": 60}` (either or both) |
 | `GET /api/files/detail?name=` | Print time, weight, layers, colors in the G-code |
 | `GET /api/files/thumbnail?name=` | Thumbnail of a file on the printer |
-| `POST /api/files/upload?name=x.gcode` | Raw file content in the body; the server then sends the file to the printer |
+| `POST /api/files/upload?name=x.gcode` | Raw file content in the body; the server then sends the file to the printer. 409 with `code: "printer_mismatch"` and `uploadId` if it was sliced for another printer (`&force=1` skips the check) |
+| `POST /api/files/upload/confirm` | `{"uploadId": "…"}` – send a held upload anyway |
 | `GET /api/canvas` | Canvas trays with color, material, loaded yes/no |
 | `GET /api/transfer` | State of the running transfer (also in the live status as `transfer`) |
 | `GET /api/pcfiles` · `/api/pcfiles/info?name=` · `/api/pcfiles/thumbnail?name=` | PC folder |
-| `POST /api/pcfiles/send` | `{"name": "x.gcode"}` – send a file from the PC folder to the printer |
+| `POST /api/pcfiles/send` | `{"name": "x.gcode", "force": false}` – send a file from the PC folder to the printer (409 `printer_mismatch` unless `force`) |
 | `POST /api/print/start` | `{"name","confirm":"start","bedLeveling","plate":"textured"\|"smooth","timelapse","slots":[tray per color]}` |
 
 ## Android app (`android/`)
