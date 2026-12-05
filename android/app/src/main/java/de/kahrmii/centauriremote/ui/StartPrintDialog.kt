@@ -85,8 +85,8 @@ fun StartPrintDialog(viewModel: MainViewModel, api: PrinterApi?, name: String, c
                 detail = d
                 canvas = c
                 slots.clear()
-                // Suggestion: for each color the tray with the most similar color.
-                if (c != null) d.colors.forEach { color -> slots.add(suggestTray(color.color, c.trays)?.trayId) }
+                // Suggestion: the tray from the slicer, otherwise the one with the most similar color.
+                if (c != null) d.colors.forEach { color -> slots.add(suggestTray(color, c.trays)?.trayId) }
             }
             .onFailure { loadError = it.message }
     }

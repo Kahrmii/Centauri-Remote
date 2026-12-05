@@ -15,7 +15,7 @@ Android app ──Tailscale──► PC server (Node.js, port 8790) ──LAN─
   target temperatures (nozzle/bed, PLA/PETG preheat buttons), fans
 - Files: files on the printer and in the PC folder, upload from the phone,
   send from the PC folder, print start with mapping of colors to Canvas trays
-  (suggests the closest color), bed leveling, plate type, timelapse
+  (suggests the tray the slicer assigned, otherwise the closest color), bed leveling, plate type, timelapse
 - Server: print history with thumbnails (API only, not in the app yet)
 
 Planned: Phase 4, timelapse download.
@@ -41,8 +41,9 @@ Default: `pause`, `resume`, `stop`, `light`. Pause, resume and stop are standard
 Light has been tested during a print on FW V1.4.49.
 
 More names for this list since Phase 3: `fileDetail` (file details/thumbnail, Cmd 260),
-`canvas` (Canvas trays, Cmd 324), `upload` (transfer a file to the printer). Starting a print
-(Cmd 128) is only possible while idle anyway.
+`canvas` (Canvas trays, Cmd 324), `upload` (transfer a file to the printer). All three were tested
+while idle on FW V1.4.49 (upload also with several 1 MB chunks). Starting a print (Cmd 128) is only
+possible while idle anyway.
 
 Further safeguards (`server/src/controls.js`):
 - every command is checked against the current printer state (e.g. "resume" only when paused)

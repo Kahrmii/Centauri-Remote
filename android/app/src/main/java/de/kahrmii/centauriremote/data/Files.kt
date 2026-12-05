@@ -11,7 +11,8 @@ data class PcFile(val name: String, val sizeBytes: Long, val modifiedAt: Long)
 
 data class PcFileList(val folder: String, val files: List<PcFile>)
 
-data class FileColor(val index: Int, val color: String?, val type: String?)
+/** [trayId]: tray the slicer assigned the color to (0 = A1), if known. */
+data class FileColor(val index: Int, val color: String?, val type: String?, val trayId: Int? = null)
 
 data class FileDetail(
     val name: String,
@@ -62,7 +63,11 @@ private inline fun <T> JSONArray?.mapObjects(block: (JSONObject) -> T): List<T> 
 
 private fun parseColors(arr: JSONArray?): List<FileColor> {
     var i = 0
-    return arr.mapObjects { FileColor(it.optInt("index", i++), it.str("color"), it.str("type")) }
+    return arr.mapObjects { FileColor(
+            it.optInt("index", i++), it.str("color"), it.str("type"),
+            if (it.isNull("trayId")) null else it.optInt("trayId", -1).takeIf { id -> id >= 0 },
+        )
+    }
 }
 
 object FilesParser {
@@ -124,8 +129,18 @@ object FilesParser {
 fun parseHex(color: String?): Int? =
     color?.trim()?.removePrefix("#")?.takeIf { it.length == 6 }?.toIntOrNull(16)
 
+/**
+ * Default tray for a print color: the tray the slicer assigned, if it is loaded,
+ * otherwise the loaded tray with the closest color.
+ */
+fun suggestTray(color: FileColor, trays: List<Tray>): Tray? {
+    val loaded = trays.filter { it.loaded }
+    loaded.firstOrNull { it.trayId == color.trayId }?.let { return it }
+    return closestTray(color.color, loaded)
+}
+
 /** Tray whose color is closest to the print color (loaded trays only). */
-fun suggestTray(color: String?, trays: List<Tray>): Tray? {
+fun closestTray(color: String?, trays: List<Tray>): Tray? {
     val loaded = trays.filter { it.loaded }
     val target = parseHex(color) ?: return loaded.firstOrNull()
     return loaded.minByOrNull { tray ->

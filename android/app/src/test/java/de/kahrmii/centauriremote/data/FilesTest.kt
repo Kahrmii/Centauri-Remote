@@ -29,11 +29,20 @@ class FilesTest {
 
     @Test
     fun suggestsNearestLoadedTray() {
-        assertEquals(1, suggestTray("#000000", canvas.trays)?.trayId)
-        assertEquals(0, suggestTray("#EEEEEE", canvas.trays)?.trayId)
+        assertEquals(1, closestTray("#000000", canvas.trays)?.trayId)
+        assertEquals(0, closestTray("#EEEEEE", canvas.trays)?.trayId)
         // Red matches A3 best, but it is empty – so don't suggest it.
-        assertTrue(suggestTray("#FF0000", canvas.trays)?.trayId != 2)
-        assertEquals(0, suggestTray(null, canvas.trays)?.trayId)
+        assertTrue(closestTray("#FF0000", canvas.trays)?.trayId != 2)
+        assertEquals(0, closestTray(null, canvas.trays)?.trayId)
+    }
+
+    @Test
+    fun prefersSlicerTrayWhenLoaded() {
+        // Black would match A2 by color, but the slicer assigned A1.
+        assertEquals(0, suggestTray(FileColor(0, "#000000", null, trayId = 0), canvas.trays)?.trayId)
+        // Slicer tray A3 is empty → fall back to the closest color.
+        assertEquals(1, suggestTray(FileColor(0, "#000000", null, trayId = 2), canvas.trays)?.trayId)
+        assertEquals(1, suggestTray(FileColor(0, "#000000", null), canvas.trays)?.trayId)
     }
 
     @Test

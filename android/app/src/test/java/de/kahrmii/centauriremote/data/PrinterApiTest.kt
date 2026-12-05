@@ -55,7 +55,7 @@ class PrinterApiTest {
         var received: Snapshot? = null
         runCatching { withTimeoutOrNull(8_000) { api.streamStatus { received = it; throw StopStream() } } }
         assertNotNull(received)
-        assertEquals("printing", received!!.status?.state)
+        assertNotNull(received!!.status?.state) // any state: the printer may be printing or idle
     }
 
     @Test

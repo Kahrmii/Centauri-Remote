@@ -62,6 +62,8 @@ export function parseFileDetail(name, data) {
       index,
       color: c?.color ?? c?.Color ?? c?.filament_color ?? null,
       type: c?.type ?? c?.filament_type ?? c?.material ?? null,
+      // Tray the slicer assigned this color to ("00" = A1); the best default for the mapping.
+      trayId: Number.isFinite(Number.parseInt(c?.tray_id, 10)) ? Number.parseInt(c.tray_id, 10) : null,
     })),
   };
 }

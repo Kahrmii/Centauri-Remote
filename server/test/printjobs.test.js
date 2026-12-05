@@ -53,6 +53,15 @@ test("File details: time in seconds or milliseconds", () => {
   rejects(() => parseFileDetail("x.gcode", { Ack: 1 }), 404);
 });
 
+test("File details: slicer tray from ColorMapping (reply of FW V1.4.49)", () => {
+  const d = parseFileDetail("x.gcode", {
+    Ack: 0,
+    FileInfo: { ColorNum: 2, ColorMapping: [{ color: "#ffffff", ams_id: "0", tray_id: "01" }, { color: "#000000", ams_id: "0", tray_id: "03" }] },
+  });
+  assert.deepEqual(d.colors.map((c) => c.trayId), [1, 3]);
+  assert.equal(parseFileDetail("x.gcode", { Ack: 0, FileInfo: { ColorMapping: [{ color: "#fff" }] } }).colors[0].trayId, null);
+});
+
 test("Single-color start without Canvas – fields as in the web interface", () => {
   const { cmd, data } = buildStartPrint(
     { name: "benchy.gcode", confirm: "start", bedLeveling: true, plate: "smooth", timelapse: false },
