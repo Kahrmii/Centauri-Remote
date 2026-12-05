@@ -64,7 +64,9 @@ npm start
 - Access only from `allowedNetworks` (default: Tailscale `100.64.0.0/10` and this PC) **and** only with the token.
 - Only allowed SDCP commands are ever sent to the printer (`READ_ONLY_COMMANDS` in `src/sdcp.js`).
   Unknown commands can crash the printer service and abort a running print.
-- Start at boot: run `install-autostart.ps1` as administrator.
+- Autostart: run `powershell -ExecutionPolicy Bypass -File .\install-autostart.ps1` in `server/`.
+  It registers the scheduled task `CentauriRemote` (hidden, restarted after a crash, log in `server/logs/`).
+  As administrator the server starts at boot, even before sign-in; without admin rights it starts when you sign in.
 - Tests: `npm test`
 
 ### API (every call except `/api/health` needs `Authorization: Bearer <token>`)
