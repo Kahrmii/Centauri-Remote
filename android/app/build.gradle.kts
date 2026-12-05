@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
@@ -12,8 +12,8 @@ android {
         applicationId = "de.kahrmii.centauriremote"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.3.3"
+        versionCode = 7
+        versionName = "0.3.4"
     }
 
     buildTypes {
@@ -60,7 +60,7 @@ dependencies {
     implementation(libs.okhttp)
 
     testImplementation(libs.junit)
-    // android.jar only contains stubs of org.json – use the real library for JVM tests.
+    // android.jar only contains stubs of org.json â€“ use the real library for JVM tests.
     testImplementation(libs.org.json)
     testImplementation(libs.kotlinx.coroutines.core)
 }

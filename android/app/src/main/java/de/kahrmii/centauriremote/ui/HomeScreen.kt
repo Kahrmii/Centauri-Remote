@@ -1,6 +1,7 @@
 package de.kahrmii.centauriremote.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -62,7 +63,9 @@ fun HomeScreen(viewModel: MainViewModel, onOpenSettings: () -> Unit) {
             Modifier
                 .fillMaxSize()
                 .padding(bottom = padding.calculateBottomPadding())
-                .consumeWindowInsets(padding),
+                // Consume only the bottom inset: the top status-bar inset must stay for the
+                // TopAppBar of each tab, otherwise it slides under the status bar.
+                .consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding())),
         ) {
             when (tab) {
                 0 -> DashboardScreen(viewModel = viewModel, onOpenSettings = onOpenSettings)
