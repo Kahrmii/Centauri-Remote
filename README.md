@@ -38,7 +38,8 @@ of them, no running print is lost. Once a control has been tested on your own pr
 ```
 
 Default: `pause`, `resume`, `stop`, `light`. Pause, resume and stop are standard SDCP commands.
-Light has been tested during a print on FW V1.4.49.
+Tested during a print on FW V1.4.49: light, pause, resume, speed, fans (auxiliary, chamber) and print start
+with Canvas mapping (Cmd 128). Temperature changes are still untested.
 
 More names for this list since Phase 3: `fileDetail` (file details/thumbnail, Cmd 260),
 `canvas` (Canvas trays, Cmd 324), `upload` (transfer a file to the printer). All three were tested
